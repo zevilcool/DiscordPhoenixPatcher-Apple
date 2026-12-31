@@ -6,7 +6,10 @@
 
     let files = $state<FileList>();
     let version = $state("");
+    let patch = $state(true);
     let report = $state<IpaReport>();
+    let patched = $state(false);
+    let download = $state<{ url: string; filename: string }>();
     let error = $state("");
     let task = $state<AbortController>();
 
@@ -14,6 +17,9 @@
         task?.abort();
         task = undefined;
         report = undefined;
+        patched = false;
+        if (download) URL.revokeObjectURL(download.url);
+        download = undefined;
         error = "";
     }
 
@@ -29,9 +35,22 @@
         const controller = new AbortController();
         task = controller;
         try {
-            const { inspectIpa } = await import("../../ios/archive.ts");
-            const result = await inspectIpa(file, version.trim(), controller.signal);
-            if (!controller.signal.aborted) report = result;
+            if (patch) {
+                const { patchIpa } = await import("../../ios/archive.ts");
+                const result = await patchIpa(file, version.trim(), controller.signal);
+                if (!controller.signal.aborted) {
+                    report = result.report;
+                    patched = true;
+                    download = {
+                        url: URL.createObjectURL(result.blob),
+                        filename: file.name.replace(/\.ipa$/i, "-patched.ipa")
+                    };
+                }
+            } else {
+                const { inspectIpa } = await import("../../ios/archive.ts");
+                const result = await inspectIpa(file, version.trim(), controller.signal);
+                if (!controller.signal.aborted) report = result;
+            }
         } catch (cause) {
             if (!controller.signal.aborted) error = cause instanceof Error ? cause.message : "Could not read this IPA.";
         } finally {
@@ -51,19 +70,31 @@
         iOS version (optional)
         <input type="text" placeholder="For example, 18.2" bind:value={version} oninput={reset} maxlength="16" />
     </label>
+    <label class="patch-option">
+        <input type="checkbox" bind:checked={patch} onchange={reset} />
+        Remove account restriction
+    </label>
     {#if task}
-        <button type="button" onclick={reset}>Cancel inspection</button>
-        <small role="status">Reading the app on this device…</small>
+        <button type="button" onclick={reset}>Cancel</button>
+        <small role="status">{patch ? "Patching the app on this device…" : "Reading the app on this device…"}</small>
     {:else}
-        <button type="submit" disabled={!files?.length}>Check compatibility</button>
+        <button type="submit" disabled={!files?.length}>{patch ? "Patch IPA" : "Check compatibility"}</button>
     {/if}
-    <small>Your file stays on this device. This check reads the archive without changing it.</small>
+    <small>
+        Your file stays on this device. {patch
+            ? "Patching changes the executable and invalidates the IPA’s signature."
+            : "This check reads the archive without changing it."}
+    </small>
     {#if error}
         <p role="alert">{error}</p>
     {:else if report}
         <section role="status" class="report">
             <strong class:warning={report.warnings.length}
-                >{report.warnings.length ? "Review these compatibility issues" : "Archive structure passed"}</strong
+                >{patched
+                    ? "Account restriction removed"
+                    : report.warnings.length
+                      ? "Review these compatibility issues"
+                      : "Archive structure passed"}</strong
             >
             {#each report.warnings as warning}
                 <p class="warning">{warning}</p>
@@ -82,12 +113,23 @@
                 <dt>Extensions</dt>
                 <dd>{report.extensions}</dd>
             </dl>
+            {#if patched}
+                <p class="warning">
+                    Re-sign this IPA with your Apple development identity before installing it on an iPhone.
+                </p>
+            {/if}
             <small>Signature validity and device registration require verification on a Mac.</small>
         </section>
+        {#if download}
+            <a href={download.url} download={download.filename}>Save {download.filename}</a>
+        {/if}
     {/if}
-    <DetailsCard title="Verify and install on a test device">
-        <p>On a Mac with this project’s dependencies installed, check the signed IPA and its provisioning profiles.</p>
-        <code>pnpm inspect-ios App.ipa --verify</code>
+    <DetailsCard title="Install the patched IPA">
+        <p>
+            Patching changes the executable and invalidates the original signature. Patch an archive before Xcode signs
+            it, or re-sign the patched IPA with your Apple development identity:
+        </p>
+        <code>pnpm export-apple --archive App.xcarchive --options ExportOptions.plist --output TestBuild --patch</code>
         <p>
             Use Xcode’s Device Hub or Apple Configurator to install on a registered device with Developer Mode enabled.
         </p>
@@ -118,6 +160,12 @@
         background: var(--subtle);
         color: inherit;
         padding: 0.375rem 0.65rem;
+    }
+
+    .patch-option {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
     }
 
     .report {

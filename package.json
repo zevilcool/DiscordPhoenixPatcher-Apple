@@ -11,6 +11,7 @@
         "patch-apk": "node scripts/patchAndroid.ts",
         "patch-experiments": "node scripts/patchExperimentSettings.ts",
         "inspect-ios": "node scripts/inspectIos.ts",
+        "patch-ios": "node scripts/patchIos.ts",
         "inspect-mac": "node scripts/inspectMac.ts",
         "export-apple": "node scripts/exportApple.ts",
         "deploy": "pnpm build && wrangler deploy",
@@ -38,7 +39,7 @@
         "wrangler": "^4.169.0"
     },
     "version": "1.0.0",
-    "description": "Build Discord Phoenix for desktop and Android, inspect Apple apps and export Xcode development archives.",
+    "description": "Build Discord Phoenix for desktop and Android, patch Apple apps to remove the account restriction and export Xcode development archives.",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/zevilcool/DiscordPhoenixPatcher-Apple.git"

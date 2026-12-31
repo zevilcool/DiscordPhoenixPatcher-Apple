@@ -48,16 +48,17 @@ import IosDownload from "../components/IosDownload.svelte";
                 <section>
                     <h3>macOS</h3>
                     <p>
-                        Keep the original executable and verify its signature on a Mac.
-                        <code>pnpm patch-desktop --platform osx --original</code>
+                        Patch the executable to remove Phoenix’s account restriction, then verify the extracted app on a
+                        Mac.
+                        <code>pnpm patch-desktop --platform osx</code>
                     </p>
                 </section>
                 <section>
                     <h3>iOS</h3>
                     <p>
-                        Check an existing development build. Add <strong>--verify</strong> on a Mac to check its
-                        signature and profiles.
-                        <code>pnpm inspect-ios App.ipa</code>
+                        Patch an existing development build to remove Phoenix’s account restriction, then re-sign it
+                        with your Apple development identity.
+                        <code>pnpm patch-ios App.ipa</code>
                     </p>
                 </section>
                 <section>
@@ -107,7 +108,10 @@ import IosDownload from "../components/IosDownload.svelte";
                                 location.
                             </p>
                             <code>pnpm inspect-mac "/path/to/Discord Development.app"</code>
-                            <p>If verification fails, use a fresh original build. Keep Gatekeeper enabled.</p>
+                            <p>
+                                If macOS blocks the patched app, keep Gatekeeper enabled and use the signed original
+                                build.
+                            </p>
                         </DetailsCard>
                     </div>
                 </section>
@@ -116,11 +120,10 @@ import IosDownload from "../components/IosDownload.svelte";
                     <DownloadForm client:load />
                 </section>
                 <section id="ios-panel" aria-labelledby="ios-label">
-                    <h2>Check an iOS build</h2>
+                    <h2>Patch an iOS build</h2>
                     <p>
-                        Inspect an IPA exported from Xcode. To use Phoenix in the regular Discord app, follow{" "}
-                        <a href="https://support.discord.com/hc/en-us/articles/45653406599575">Discord’s setup guide</a>
-                        .
+                        Patch an IPA exported from Xcode to remove Phoenix’s account restriction. The file stays on this
+                        device. Re-sign the patched IPA before installing it on an iPhone.
                     </p>
                     <IosDownload client:load />
                 </section>

@@ -9,7 +9,7 @@
     const { mac = false }: { mac?: boolean } = $props();
     let platform = $state<DesktopRequest["platform"]>("linux");
     let arch = $state<DesktopRequest["arch"]>("x64");
-    let original = $state(true);
+    let original = $state(false);
     let edited = false;
     let experiments = $state(true);
     let status = $state("");
@@ -106,8 +106,8 @@
             <label>
                 Build type
                 <select bind:value={original} disabled={!!status} onchange={reset}>
-                    <option value={true}>Original executable</option>
-                    <option value={false}>Patched executable</option>
+                    <option value={false}>Patched executable (removes account restriction)</option>
+                    <option value={true}>Original executable (signed)</option>
                 </select>
             </label>
         {:else}
@@ -140,12 +140,13 @@
     {#if mac}
         {#if original}
             <p>
-                Preserves Discord’s executable and signature files. Phoenix access depends on your account. Verify the
-                extracted app on a Mac before opening it.
+                Preserves Discord’s executable and signature files. Phoenix access still depends on your Discord
+                account. Verify the extracted app on a Mac before opening it.
             </p>
         {:else}
             <p class="warning">
-                Patching invalidates Discord’s signature. macOS may block the app or close it after launch.
+                Removes Phoenix’s account restriction. Patching invalidates Discord’s signature; macOS may block the app
+                or close it after launch.
             </p>
         {/if}
     {:else}

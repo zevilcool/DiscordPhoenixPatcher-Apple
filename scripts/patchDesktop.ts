@@ -147,7 +147,7 @@ Usage: pnpm patch-desktop [--input FILE.distro] [--sha256 HASH] [--platform linu
 Without --input, downloads the latest Phoenix build for this computer's platform and architecture.
 With --input, patches an already downloaded full.distro archive instead, which also works offline.
 --sha256 accepts a hex digest or an SRI hash (sha256-…) and verifies the input archive.
---original keeps the original macOS executable intact. Run pnpm install first. On a Mac this verifies the bundle signature before publishing.
+--original keeps the original signed macOS executable and its account restriction. Without it, the executable is patched to remove Phoenix's account restriction. On a Mac, --original verifies the bundle signature before publishing.
 --no-experiments skips the optional patch that enables Experiments in Settings.
 Saves the patched app to a directory. Use --output FILE.zip to write a ZIP.
 --force, -f replaces the existing output ZIP or the entire output directory.`.trim()
@@ -264,7 +264,7 @@ Saves the patched app to a directory. Use --output FILE.zip to write a ZIP.
         progress.finish();
         if (platform === "osx" && !values.original) {
             console.warn(
-                "Patching invalidates Discord's code signature. macOS may refuse to run this app. Use --original to preserve the signed executable."
+                "The account restriction is removed. Patching invalidates Discord's code signature, so macOS may refuse to run this app. Use --original to preserve the signed executable."
             );
         } else if (values.original && process.platform !== "darwin") {
             console.warn(

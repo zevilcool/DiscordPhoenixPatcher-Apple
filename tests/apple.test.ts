@@ -16,9 +16,10 @@ import { inspectIos } from "../scripts/lib/ios.ts";
 import { readBundleInfo, supportsVersion } from "../src/apple/bundle.ts";
 import { readArchitectures } from "../src/apple/executable.ts";
 import { desktopZip } from "../src/desktop/archive.ts";
-import { inspectIpa } from "../src/ios/archive.ts";
+import { inspectIpa, patchIpa } from "../src/ios/archive.ts";
+import { patchPhoenixHost } from "../src/native/host.ts";
 import { detectPlatform } from "../src/web/browser/architecture.ts";
-import { appFiles, contents, executable, ipa, macResources, macTar, metadata, root } from "./fixtures.ts";
+import { appFiles, contents, executable, ipa, macResources, macTar, metadata, phoenixMachO, root } from "./fixtures.ts";
 
 test("selects the Apple platform without treating a touch iPad as a Mac", () => {
     const mac = { platform: "MacIntel", userAgent: "Macintosh", maxTouchPoints: 0 };
@@ -216,6 +217,47 @@ test("local Xcode export only publishes a verified product and refuses uploads a
     await assert.rejects(perform(), /new folder/);
 });
 
+test("Xcode export can patch the staged archive before signing", async t => {
+    const dir = await mkdtemp(join(tmpdir(), "export-patch-test-"));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const archive = join(dir, "My App.xcarchive");
+    const app = join(archive, "Products", "Applications", "Test.app");
+    const executablePath = join(app, "Test");
+    const options = join(dir, "ExportOptions.plist");
+    const output = join(dir, "output");
+    await mkdir(app, { recursive: true });
+    await writeFile(join(app, "Info.plist"), build(metadata));
+    await writeFile(executablePath, phoenixMachO());
+    await writeFile(options, build({ method: "debugging", destination: "export" }));
+    const originalBytes = await readFile(executablePath);
+    const blob = await ipa({ ...appFiles, [root + "Test"]: phoenixMachO() });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let checkedArchive = "";
+    const run: AppleTool = async (tool, args) => {
+        if (tool === "xcodebuild") {
+            checkedArchive = args[2];
+            assert.notEqual(checkedArchive, archive);
+            const stagedBytes = await readFile(join(checkedArchive, "Products", "Applications", "Test.app", "Test"));
+            assert.deepEqual(
+                stagedBytes.subarray(520, 528),
+                Buffer.from([0x20, 0x00, 0x80, 0x52, 0xc0, 0x03, 0x5f, 0xd6])
+            );
+            await mkdir(args[6]);
+            await writeFile(join(args[6], "App.ipa"), bytes);
+            return "";
+        }
+        if (tool === "security") return build(profile);
+        assert.equal(tool, "codesign");
+        if (args[0] === "--display") return build({ "application-identifier": "TEAM.org.example.Test" });
+        return "";
+    };
+    const product = await exportApple(archive, options, output, run, true);
+    assert.equal(product, join(output, "App.ipa"));
+    assert.ok(checkedArchive);
+    assert.deepEqual(await readFile(executablePath), originalBytes);
+    assert.ok(!existsSync(checkedArchive));
+});
+
 test("macOS ZIPs preserve code, resources and permissions for both processors", async () => {
     for (const [arch, cpu] of [
         ["arm64", 0x0100000c],
@@ -245,6 +287,71 @@ test("macOS ZIPs preserve code, resources and permissions for both processors", 
             /does not support/
         );
     }
+});
+
+test("removes the Phoenix account gate from ARM64 Mach-O bundles", () => {
+    for (const platform of [1, 2]) {
+        const bytes = phoenixMachO(platform);
+        assert.deepEqual(readArchitectures(bytes, bytes.length, platform === 1 ? "osx" : "ios"), ["arm64"]);
+        const result = patchPhoenixHost(bytes, "arm64-v8a");
+        assert.deepEqual(result, { offsets: [520], length: 8 });
+        assert.deepEqual(bytes.subarray(520, 528), new Uint8Array([0x20, 0x00, 0x80, 0x52, 0xc0, 0x03, 0x5f, 0xd6]));
+    }
+});
+
+test("patches an IPA locally and preserves unrelated files and permissions", async () => {
+    const original = phoenixMachO();
+    const input = await ipa({ ...appFiles, [root + "Test"]: original }, true);
+    const { blob, report, offsets } = await patchIpa(input, "18.0");
+    assert.equal(report.id, metadata.CFBundleIdentifier);
+    assert.equal(report.architecture, "arm64");
+    assert.deepEqual(report.warnings, []);
+    assert.deepEqual(offsets, [520]);
+    const reader = new ZipReader(new BlobReader(blob), { useWebWorkers: false, checkCrc32: true });
+    try {
+        const entries = await reader.getEntries();
+        assert.equal(entries.length, 4);
+        const binary = entries.find(entry => entry.filename === root + "Test");
+        if (!binary || binary.directory) throw new Error("Missing patched executable.");
+        assert.ok(binary.executable);
+        assert.equal(binary.unixMode, 0o100755);
+        const bytes = new Uint8Array(await binary.arrayBuffer());
+        assert.deepEqual(bytes.subarray(520, 528), new Uint8Array([0x20, 0x00, 0x80, 0x52, 0xc0, 0x03, 0x5f, 0xd6]));
+        for (const name of [
+            root + "Info.plist",
+            root + "_CodeSignature/CodeResources",
+            root + "embedded.mobileprovision"
+        ]) {
+            const entry = entries.find(entry => entry.filename === name);
+            if (!entry || entry.directory) throw new Error(`Missing ${name}.`);
+            assert.deepEqual(new Uint8Array(await entry.arrayBuffer()), appFiles[name]);
+        }
+    } finally {
+        await reader.close();
+    }
+    assert.equal((await inspectIpa(blob, "18.0")).architecture, "arm64");
+});
+
+test("iOS CLI patches an IPA and reports its output", async t => {
+    const dir = await mkdtemp(join(tmpdir(), "ios-patch-"));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const input = join(dir, "Test.ipa");
+    const output = join(dir, "Patched.ipa");
+    await writeFile(
+        input,
+        new Uint8Array(await (await ipa({ ...appFiles, [root + "Test"]: phoenixMachO() })).arrayBuffer())
+    );
+    const result = spawnSync(
+        process.execPath,
+        ["scripts/patchIos.ts", input, "--output", output, "--os", "18.0", "--json"],
+        { encoding: "utf8" }
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.patched, true);
+    assert.equal(report.output, output);
+    assert.equal(report.id, metadata.CFBundleIdentifier);
+    assert.ok(existsSync(output));
 });
 
 test("iOS CLI returns parseable JSON and distinguishes warnings from errors", async () => {
