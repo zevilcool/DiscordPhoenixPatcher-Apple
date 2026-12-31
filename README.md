@@ -1,6 +1,8 @@
 # Discord Phoenix Patcher for Apple platforms
 
-Download Discord Phoenix for desktop, build an Android APK, or patch an iOS development archive to remove Phoenix’s account restriction. The macOS and iOS tools support Apple silicon and Intel Macs, and ARM64 iOS devices.
+Download Discord Phoenix for desktop, build an Android APK, or patch and sign an authorized iOS build directly on an iPhone. The macOS tools support Apple silicon and Intel Macs. iOS signing supports unencrypted ARM64 device builds.
+
+For Vencord plugins and themes, use [Vencord desktop](#vencord-desktop) on Windows, Linux or macOS. It runs in Vesktop alongside Phoenix.
 
 This project builds on [Vendicated/DiscordPhoenixPatcher](https://github.com/Vendicated/DiscordPhoenixPatcher/tree/3422a81ddeac63ddc6bef7f18d963556732fdd9e) by Vendicated and [the upstream contributors](https://github.com/Vendicated/DiscordPhoenixPatcher/graphs/contributors).
 
@@ -20,6 +22,24 @@ pnpm dev
 1. Install [Node.js](https://nodejs.org/en/download) 24 or newer.
 2. [Download the source ZIP](https://github.com/zevilcool/DiscordPhoenixPatcher-Apple/archive/refs/heads/main.zip), extract it and open a terminal in the project folder.
 3. For the Apple tools, install [pnpm](https://pnpm.io/installation) and run `pnpm install` once.
+
+### Vencord desktop
+
+[Vesktop](https://github.com/Vencord/Vesktop) is a separate Discord client with Vencord support. Vencord needs Discord’s web interface and cannot run inside native Phoenix. Choosing Vesktop leaves Phoenix, its account restrictions and your existing Discord installation unchanged. This option is desktop only. The patcher is independent of Discord and Vencord.
+
+On the website, select **Windows / Linux** or **macOS**, then **Vencord desktop**. Choose your system and processor if prompted. The download comes directly from the [Vesktop release](https://github.com/Vencord/Vesktop/releases/tag/v1.7.3). Open **Verify the download** and select the downloaded file to check it locally before opening it.
+
+For an automatically verified download, run `pnpm vencord` or `node scripts/vencord.ts` in the project folder. Both default to the current computer. To choose another target, use one of these commands.
+
+| Target  | Command                                            | After verification                                                           |
+| ------- | -------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Windows | `pnpm vencord --platform win --architecture x64`   | Extract the ZIP and open `vesktop.exe` in the extracted folder.              |
+| Linux   | `pnpm vencord --platform linux --architecture x64` | Allow the AppImage to run as a program in its file properties, then open it. |
+| macOS   | `pnpm vencord --platform osx`                      | Open the universal DMG and move Vesktop to Applications.                     |
+
+Use `--architecture arm64` on Windows or Linux for ARM64. The Mac download covers Intel and Apple silicon. Add `--info` to print the URL, size and expected SHA-256 without downloading. Use `--output FILE` to choose a filename in an existing folder. The CLI checks the file before saving it and only replaces an existing file with `--force`.
+
+Stay online for first launch so Vesktop can fetch Vencord. Open **User Settings** in Vesktop to choose plugins and themes. The checksum covers the Vesktop download. Vesktop manages Vencord separately. Check the [latest official release](https://github.com/Vencord/Vesktop/releases/latest) for updates or other package formats. To remove this copy, quit Vesktop and delete the extracted folder, AppImage or Mac app. You can keep using Phoenix.
 
 ### Windows and Linux
 
@@ -67,7 +87,28 @@ pnpm patch-ios App.ipa --output App-patched.ipa --os 18.2
 
 The report includes the bundle ID, version, architecture, minimum iOS version and counts of frameworks and extensions. It flags missing signing files. Exit codes are `0` for a successful check, `2` for warnings and `1` for errors. Simulator builds, encrypted binaries and archives with linked files are unsupported. Patching requires a development build with the supported Phoenix account-gate experiment.
 
-Patching changes the executable and invalidates the IPA’s code signature. Re-sign the patched IPA with your Apple development identity before installing it. Alternatively, patch an archive before Xcode signs it:
+#### Sign directly on an iPhone
+
+The website can sign an IPA locally in Safari over HTTPS. You need an existing Apple Development or Apple Distribution `.p12` or `.pfx` identity, its password if set, and current development or ad hoc `.mobileprovision` files. Your Apple developer team must supply profiles for the app’s original bundle ID and every extension, with the required capabilities and your registered device. The patcher does not create certificates, register devices or provide an Apple account.
+
+1. Open the website in Safari and choose **iOS**.
+2. Select your authorized, unencrypted `.ipa` from Files.
+3. Turn on **Sign on this device**, select your identity and all matching profiles, then enter the certificate password. Leave the password blank if the identity has none.
+4. Keep **Remove account restriction** enabled to patch Phoenix before signing, or turn it off to sign only. The patch requires a supported Phoenix development executable.
+5. Optionally enter your device UDID to check that every profile includes it. Safari cannot read the phone’s UDID automatically.
+6. Tap **Patch and sign IPA** or **Sign IPA**, keep Safari in the foreground, then choose **Save IPA to Files**. **Share IPA** appears when the browser supports sharing that file type.
+
+Your IPA, identity, password, profiles and UDID are processed on your device in a disposable Web Worker. They are not uploaded or saved in browser storage by the patcher. The password clears when processing starts. Credential selections clear on completion, error, cancellation or leaving the page. Browser memory cleanup is best effort. Use a trusted HTTPS deployment and keep your original signing files secure.
+
+The signer verifies Apple certificate chains, both signed profile representations, certificate membership, expiry, profile coverage and requested entitlements. It signs the app, supported extensions, frameworks and dynamic libraries. Bundle IDs stay unchanged. Watch apps, App Clips, simulator builds, encrypted executables, symlinks and capabilities absent from the supplied profiles are unsupported. Large IPAs can exceed Safari’s memory limits. Try a smaller development export if Safari closes the tab.
+
+Saving an IPA does not install it. Computer-free installation requires your team’s compatible authorized distribution service or managed installer. This site does not host your IPA or provide an installation service. Share the signed IPA only with trusted recipients because its profiles contain registered device IDs. Apple performs the final installation and launch checks, including revocation and Developer Mode requirements. The local signer does not query Apple’s revocation services.
+
+The signing implementation has synthetic integration coverage and independent OpenSSL verification. Installation and launch with a genuine Apple identity still need testing on an iPhone.
+
+#### Sign with Xcode
+
+Patching without **Sign on this device** invalidates the original code signature. Re-sign the patched IPA before installing it. You can also patch an archive before Xcode signs it.
 
 ```sh
 pnpm export-apple --archive App.xcarchive --options ExportOptions.plist --output TestBuild --patch
@@ -113,3 +154,9 @@ node scripts/patchAndroid.ts --architecture arm64_v8a --density xxhdpi --languag
 ## Testing
 
 Run `pnpm test` for the regression tests, type checks and formatting checks. Run `pnpm build` to build the website. `pnpm test:apple` uses synthetic files and simulated responses from Apple tools. Test real signatures and Xcode exports on macOS, then check launch, voice and notifications on the target devices.
+
+Run `pnpm test:signer` for isolated signing integration tests with Rust, `wasm-bindgen` and OpenSSL installed. The test creates disposable certificates, builds a separate signer, verifies generated executable signatures with OpenSSL and checks page hashes, entitlements and resource seals. Production assets retain Apple-only trust. See [the signer build guide](signer/README.md) for prerequisites, supported inputs, limits and dependency notices.
+
+See [the signing verification report](signer/TEST_REPORT.md) for recorded results and the native iPhone testing steps.
+
+`pnpm test:vencord` tests desktop selection and download verification offline. To update Vesktop, review the official release and update the version, sizes and SHA-256 digests in `src/desktop/vesktop.ts` and the release link above. Download each of the five files with the CLI and verify the same files in the browser.

@@ -10,6 +10,7 @@ import {
 import { readBundleInfo, supportsVersion } from "../apple/bundle.ts";
 import { headerLimit, readArchitectures } from "../apple/executable.ts";
 import { patchPhoenixHost } from "../native/host.ts";
+import type { Bytes } from "../shared/binary.ts";
 import { type Entry, pack, storeFile } from "../shared/zip.ts";
 
 const MiB = 1024 * 1024;
@@ -136,19 +137,22 @@ async function storeEntry(entry: ZipEntry, signal?: AbortSignal): Promise<Entry>
     return storeFile(entry.filename, body.stream(), mode);
 }
 
+export function patchExecutable(bytes: Bytes) {
+    try {
+        return patchPhoenixHost(bytes, "arm64-v8a").offsets;
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`Could not remove the Phoenix account restriction: ${reason}`, { cause: error });
+    }
+}
+
 export async function patchIpa(file: Blob, osVersion?: string, signal?: AbortSignal) {
     return withIpa(
         file,
         async (files, root, allEntries) => {
             const { report, executable } = await readApp(files, root, osVersion, signal);
             const bytes = new Uint8Array(await (await entryBlob(executable, signal)).arrayBuffer());
-            let offsets: number[];
-            try {
-                ({ offsets } = patchPhoenixHost(bytes, "arm64-v8a"));
-            } catch (error) {
-                const reason = error instanceof Error ? error.message : String(error);
-                throw new Error(`Could not remove the Phoenix account restriction: ${reason}`, { cause: error });
-            }
+            const offsets = patchExecutable(bytes);
             const entries: Entry[] = [];
             for (const entry of allEntries) {
                 if (entry.filename === executable.filename) {

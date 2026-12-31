@@ -1,0 +1,670 @@
+diff --git a/crates/zsign-core/Cargo.toml b/crates/zsign-core/Cargo.toml
+--- a/crates/zsign-core/Cargo.toml
++++ b/crates/zsign-core/Cargo.toml
+@@ -2,7 +2,7 @@
+ name = "zsign-core"
+ version = "0.1.0"
+ edition = "2021"
+-rust-version.workspace = true
++rust-version = "1.88"
+ authors = ["jveko"]
+ description = "Core iOS code signing library - WASM-compatible computation engine"
+ license = "MIT"
+@@ -17,6 +17,7 @@
+ der = { version = "0.7", features = ["alloc", "oid", "pem"] }
+ time = { version = "0.3", features = ["parsing", "formatting"] }
+ const-oid = { version = "0.9", features = ["db"] }
++zeroize = "1"
+ 
+ # RustCrypto x509/CMS — pure Rust, WASM-compatible
+ x509-cert = { version = "0.2.5", features = ["pem"] }
+@@ -25,6 +26,7 @@
+ # Signing key types
+ rsa = { version = "0.9", features = ["sha2", "sha1"] }
+ p256 = { version = "0.13", default-features = false, features = ["arithmetic", "pkcs8", "std", "ecdsa", "pem"] }
++p384 = { version = "0.13", default-features = false, features = ["arithmetic", "pkcs8", "std", "ecdsa", "pem"] }
+ pkcs8 = { version = "0.10", features = ["encryption", "pem", "alloc", "std"] }
+ signature = { version = "2.2", features = ["std"] }
+ spki = { version = "0.7", features = ["pem"] }
+diff --git a/crates/zsign-core/src/codesign/der.rs b/crates/zsign-core/src/codesign/der.rs
+--- a/crates/zsign-core/src/codesign/der.rs
++++ b/crates/zsign-core/src/codesign/der.rs
+@@ -13,12 +13,8 @@
+ //! Entitlement ::= SEQUENCE { UTF8String key, value }
+ //! ```
+ //!
+-//! Dictionary entries are ordered by their complete member encodings compared
+-//! as octet strings (DER SET OF rule, X.690 clause 11.6) and `BOOLEAN true` is
+-//! encoded as `0xFF` (DER canonical). This is the format Apple's
+-//! `codesign --generate-entitlement-der` emits; non-canonical variants
+-//! (unordered entries, bare SETs, `BOOLEAN true = 0x01`) are rejected by modern
+-//! macOS verification and iOS 15+ installs.
++//! Tagged dictionary entries are ordered by their string keys. `BOOLEAN true`
++//! is encoded as `0xFF`.
+ //!
+ //! # Examples
+ //!
+@@ -153,13 +149,10 @@
+ /// Encode a dictionary as its canonical entries container:
+ /// [16] (0xb0) IMPLICIT SET OF `SEQUENCE { UTF8String key, value }`.
+ ///
+-/// Members are sorted by their complete encoded bytes before the container
+-/// length is computed — the DER SET OF ordering rule of X.690 clause 11.6
+-/// (encodings compared as octet strings; the standard's virtual trailing-zero
+-/// padding is equivalent to plain byte order for complete DER encodings).
++/// Apple's tagged dictionary entries are ordered by their string keys.
+ fn encode_dictionary(dict: &plist::Dictionary) -> Result<Vec<u8>> {
+     let mut members = Vec::with_capacity(dict.len());
+-    for (key, val) in dict {
++    for (key, val) in dict.iter().collect::<std::collections::BTreeMap<_, _>>() {
+         let encoded_val = encode_value(val)?;
+ 
+         let mut key_encoded = Vec::new();
+@@ -175,7 +168,6 @@
+         pair.extend_from_slice(&encoded_val);
+         members.push(pair);
+     }
+-    members.sort();
+ 
+     let content_len: usize = members.iter().map(|m| m.len()).sum();
+     let mut output = Vec::with_capacity(content_len + 4);
+diff --git a/crates/zsign-core/src/codesign/verify.rs b/crates/zsign-core/src/codesign/verify.rs
+--- a/crates/zsign-core/src/codesign/verify.rs
++++ b/crates/zsign-core/src/codesign/verify.rs
+@@ -1274,7 +1274,7 @@
+     }
+ }
+ 
+-pub(crate) fn der_entitlements_to_plist(der: &[u8]) -> Result<plist::Value> {
++pub fn der_entitlements_to_plist(der: &[u8]) -> Result<plist::Value> {
+     let (tag, content, remaining) = read_der_tlv(der)?;
+     if !remaining.is_empty() {
+         return Err(der_error("trailing bytes after DER entitlements"));
+diff --git a/crates/zsign-core/src/crypto/cert.rs b/crates/zsign-core/src/crypto/cert.rs
+--- a/crates/zsign-core/src/crypto/cert.rs
++++ b/crates/zsign-core/src/crypto/cert.rs
+@@ -382,7 +382,13 @@
+     // at an issuer that names it, whether the last link came from the container
+     // or from the WWDR injection above. A name match alone proves nothing — the
+     // policy step verifies the final link against this certificate's key.
+-    let root = Certificate::from_pem(super::assets::APPLE_ROOT_CA_CERT.as_bytes()).ok();
++    let root = [
++        Certificate::from_pem(super::assets::APPLE_ROOT_CA_CERT.as_bytes()).ok(),
++        Certificate::from_der(super::browser_apple_ca::ROOT_G2).ok(),
++        Certificate::from_der(super::browser_apple_ca::ROOT_G3).ok(),
++    ].into_iter().flatten().find(|root| {
++        root.tbs_certificate.subject == chain.last().unwrap_or(leaf).tbs_certificate.issuer
++    });
+     let complete = match (&root, chain.last().unwrap_or(leaf)) {
+         (Some(root), terminal) => {
+             terminal.tbs_certificate.subject != terminal.tbs_certificate.issuer
+@@ -434,6 +440,9 @@
+     if !issuer_cn.contains("Apple Worldwide Developer Relations") {
+         return None;
+     }
++    if extract_issuer_ou(leaf).as_deref() == Some("G6") {
++        return Certificate::from_der(super::browser_apple_ca::WWDR_G6).ok();
++    }
+     let pem = if extract_issuer_ou(leaf).unwrap_or_default() == "G3" {
+         APPLE_WWDR_CA_G3_CERT
+     } else {
+@@ -447,7 +456,7 @@
+ }
+ 
+ fn is_apple_root(cert: &Certificate) -> bool {
+-    extract_subject_cn(cert).is_some_and(|cn| cn == "Apple Root CA")
++    extract_subject_cn(cert).is_some_and(|cn| matches!(cn.as_str(), "Apple Root CA" | "Apple Root CA - G2" | "Apple Root CA - G3"))
+ }
+ 
+ /// The DER value of extension `id`, or `None` when the extension is absent.
+@@ -458,17 +467,9 @@
+         .map(|e| e.extn_value.as_bytes())
+ }
+ 
+-/// Current time; wasm32 has no wall clock, so builds there check against a
+-/// fixed reference (mirrors `cms_verify::time_now`).
++/// The browser build enables time's wasm-bindgen clock.
+ pub(crate) fn time_now() -> time::OffsetDateTime {
+-    #[cfg(target_arch = "wasm32")]
+-    {
+-        time::OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap()
+-    }
+-    #[cfg(not(target_arch = "wasm32"))]
+-    {
+-        time::OffsetDateTime::now_utc()
+-    }
++    time::OffsetDateTime::now_utc()
+ }
+ 
+ /// Load-time code-signing policy for the signing leaf, mirroring the
+@@ -711,8 +712,8 @@
+     fn load_p12(p12_data: &[u8], password: &str, anchors: Option<&TrustAnchors>) -> Result<Self> {
+         let contents = super::pkcs12::extract_p12(p12_data, password)
+             .map_err(super::pkcs12::p12_load_error)?;
+-        let keys = contents.keys;
+-        let certs = contents.certs;
++        let keys = &contents.keys;
++        let certs = &contents.certs;
+ 
+         if certs.is_empty() {
+             return Err(Error::Certificate("No certificate in PKCS#12".into()));
+@@ -721,7 +722,7 @@
+             return Err(Error::Certificate("No private key in PKCS#12".into()));
+         }
+ 
+-        let (decoded, certificate, rest) = select_identity(&keys, &certs)?;
++        let (decoded, certificate, rest) = select_identity(keys, certs)?;
+         Self::finish_p12(decoded, certificate, rest, anchors)
+     }
+ 
+@@ -871,7 +872,7 @@
+ }
+ 
+ /// Extracts the Common Name (CN) from a certificate's issuer.
+-fn extract_issuer_cn(cert: &Certificate) -> Option<String> {
++pub(crate) fn extract_issuer_cn(cert: &Certificate) -> Option<String> {
+     extract_name_attr(
+         &cert.tbs_certificate.issuer,
+         const_oid::db::rfc4519::COMMON_NAME,
+diff --git a/crates/zsign-core/src/crypto/cms_verify.rs b/crates/zsign-core/src/crypto/cms_verify.rs
+--- a/crates/zsign-core/src/crypto/cms_verify.rs
++++ b/crates/zsign-core/src/crypto/cms_verify.rs
+@@ -58,6 +58,7 @@
+ enum SignerDigest {
+     Sha1,
+     Sha256,
++    Sha384,
+ }
+ 
+ /// Verification policy for a CMS SignedData structure.
+@@ -92,6 +93,7 @@
+     ObjectIdentifier::new_unwrap("1.2.840.113635.100.9.2");
+ /// SHA-256: `2.16.840.1.101.3.4.2.1`
+ const OID_SHA256: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.1");
++const OID_SHA384: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.2");
+ /// rsaEncryption: `1.2.840.113549.1.1.1`
+ const OID_RSA_ENCRYPTION: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
+ /// sha1WithRSAEncryption: `1.2.840.113549.1.1.5`
+@@ -104,6 +106,7 @@
+ const OID_SHA512_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.13");
+ /// ecdsa-with-SHA256: `1.2.840.10045.4.3.2`
+ const OID_ECDSA_WITH_SHA256: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2");
++const OID_ECDSA_WITH_SHA384: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+ /// id-ecPublicKey: `1.2.840.10045.2.1`
+ const OID_EC_PUBLIC_KEY: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.2.1");
+ /// SubjectKeyIdentifier extension: `2.5.29.14`
+@@ -483,7 +486,13 @@
+                         "embedded Apple root CA certificate is invalid: {e}"
+                     ))
+                 })?;
+-        Ok(Self { roots: vec![cert] })
++        let mut roots = vec![cert];
++        for bytes in [super::browser_apple_ca::ROOT_G2, super::browser_apple_ca::ROOT_G3] {
++            roots.push(x509_cert::Certificate::from_der(bytes).map_err(|e| {
++                Error::Verification(format!("embedded Apple root CA certificate is invalid: {e}"))
++            })?);
++        }
++        Ok(Self { roots })
+     }
+ 
+     /// Whether an anchor's DER-encoded SubjectPublicKeyInfo equals `spki_der`.
+@@ -866,6 +875,7 @@
+         }
+         SignedDataMode::AttachedProfile => match dig_oid {
+             OID_SHA256 => SignerDigest::Sha256,
++            OID_SHA384 => SignerDigest::Sha384,
+             OID_SHA1 => {
+                 let w = "profile CMS is signed with a SHA-1 message digest";
+                 if !warnings.iter().any(|x| x == w) {
+@@ -875,7 +885,7 @@
+             }
+             other => {
+                 let reason = format!(
+-                    "unsupported digest algorithm {other} (profile CMS allows SHA-256 or SHA-1)"
++                    "unsupported digest algorithm {other} (profile CMS allows SHA-384, SHA-256 or SHA-1)"
+                 );
+                 return Ok((staged, vec![reason]));
+             }
+@@ -965,6 +975,7 @@
+             let computed: Vec<u8> = match signer_digest {
+                 SignerDigest::Sha1 => sha1::Sha1::digest(b).to_vec(),
+                 SignerDigest::Sha256 => Sha256::digest(b).to_vec(),
++                SignerDigest::Sha384 => sha2::Sha384::digest(b).to_vec(),
+             };
+             // `SignedAttrs::message_digest` is `Option<&[u8]>` — compare
+             // the slices directly, mirroring the existing check.
+@@ -1173,6 +1184,25 @@
+                 None
+             }
+         },
++    };
++
++    let now = if matches!(mode, SignedDataMode::AttachedProfile) {
++        let content = bound_content.as_deref().unwrap_or_default();
++        let profile: plist::Value = if content.first() == Some(&0x31) {
++            crate::codesign::verify::der_entitlements_to_plist(content)?
++        } else {
++            plist::from_bytes(content)
++                .map_err(|_| Error::Verification("profile content is not a dictionary".into()))?
++        };
++        let created = profile.as_dictionary().and_then(|p| p.get("CreationDate")).and_then(plist::Value::as_date)
++            .ok_or_else(|| Error::Verification("profile has no creation date".into()))?;
++        let created = time::OffsetDateTime::from(std::time::SystemTime::from(created));
++        if created > now {
++            return Err(Error::Verification("profile is not yet valid".into()));
++        }
++        created
++    } else {
++        now
+     };
+ 
+     // Optional [0] IMPLICIT certificates, then signerInfos SET.
+@@ -1418,12 +1448,15 @@
+     // digest.
+     let rsa_sig = sig_oid == OID_SHA256_WITH_RSA
+         || sig_oid == OID_SHA1_WITH_RSA
++        || sig_oid == OID_SHA384_WITH_RSA
+         || sig_oid == OID_RSA_ENCRYPTION;
+-    let ecdsa_sig = sig_oid == OID_ECDSA_WITH_SHA256;
++    let ecdsa_sig = (sig_oid == OID_ECDSA_WITH_SHA256 && digest == SignerDigest::Sha256)
++        || (sig_oid == OID_ECDSA_WITH_SHA384 && digest == SignerDigest::Sha384);
+ 
+     if rsa_sig {
+         let consistent = sig_oid == OID_RSA_ENCRYPTION
+             || (sig_oid == OID_SHA256_WITH_RSA && digest == SignerDigest::Sha256)
++            || (sig_oid == OID_SHA384_WITH_RSA && digest == SignerDigest::Sha384)
+             || (sig_oid == OID_SHA1_WITH_RSA && digest == SignerDigest::Sha1);
+         if !consistent {
+             // signatureAlgorithm/digestAlgorithm mismatch — reject outright.
+@@ -1462,18 +1495,15 @@
+                 SignerDigest::Sha1 => rsa::pkcs1v15::VerifyingKey::<sha1::Sha1>::new(pub_key)
+                     .verify(msg, &sig)
+                     .is_ok(),
++                SignerDigest::Sha384 => rsa::pkcs1v15::VerifyingKey::<sha2::Sha384>::new(pub_key)
++                    .verify(msg, &sig)
++                    .is_ok(),
+             }
+         } else if ecdsa_sig && alg == OID_EC_PUBLIC_KEY {
+             let Ok(pk_der) = spki.to_der() else {
+                 return Err("signature does not verify over the signed attributes".into());
+             };
+-            let Ok(vk) = p256::ecdsa::VerifyingKey::from_public_key_der(&pk_der) else {
+-                return Err("signature does not verify over the signed attributes".into());
+-            };
+-            let Some(sig) = parse_ecdsa_signature(signature) else {
+-                return Err("signature does not verify over the signed attributes".into());
+-            };
+-            vk.verify(msg, &sig).is_ok()
++            verify_ec_signature(&pk_der, signature, msg, digest)
+         } else {
+             return Err("signature does not verify over the signed attributes".into());
+         };
+@@ -1482,6 +1512,24 @@
+         }
+     }
+     Err("signature does not verify over the signed attributes".into())
++}
++
++fn verify_ec_signature(spki: &[u8], signature: &[u8], message: &[u8], digest: SignerDigest) -> bool {
++    use signature::hazmat::PrehashVerifier;
++    let hash = match digest {
++        SignerDigest::Sha1 => return false,
++        SignerDigest::Sha256 => Sha256::digest(message).to_vec(),
++        SignerDigest::Sha384 => sha2::Sha384::digest(message).to_vec(),
++    };
++    if let Ok(key) = p256::ecdsa::VerifyingKey::from_public_key_der(spki) {
++        return parse_ecdsa_signature(signature)
++            .is_some_and(|sig| key.verify_prehash(&hash, &sig).is_ok());
++    }
++    if let Ok(key) = p384::ecdsa::VerifyingKey::from_public_key_der(spki) {
++        return p384::ecdsa::Signature::from_der(signature)
++            .is_ok_and(|sig| key.verify_prehash(&hash, &sig).is_ok());
++    }
++    false
+ }
+ 
+ /// The result of walking a certificate chain toward a trust anchor.
+@@ -1523,10 +1571,22 @@
+ ///
+ /// Certificates carrying an unprocessed critical extension must be rejected;
+ /// the caller reports the returned OID.
+-fn unrecognized_critical(cert: &x509_cert::Certificate) -> Option<ObjectIdentifier> {
++fn unrecognized_critical(cert: &x509_cert::Certificate, purpose: Option<SignerPurpose>) -> Option<ObjectIdentifier> {
+     let exts = cert.tbs_certificate.extensions.as_ref()?;
+     exts.iter()
+         .find(|e| {
++            let marker = match purpose {
++                Some(SignerPurpose::CodeSigning) => matches!(e.extn_id.to_string().as_str(),
++                    "1.2.840.113635.100.6.1.2" | "1.2.840.113635.100.6.1.4" |
++                    "1.2.840.113635.100.6.1.7" | "1.2.840.113635.100.6.1.12"),
++                Some(SignerPurpose::ProvisioningProfile) => matches!(e.extn_id.to_string().as_str(),
++                    "1.2.840.113635.100.6.58" | "1.2.840.113635.100.6.2.2.1" |
++                    "1.2.840.113635.100.4.11" | "1.2.840.113635.100.12.19"),
++                None => false,
++            };
++            if marker && e.extn_value.as_bytes() == [5, 0] {
++                return false;
++            }
+             e.critical
+                 && ![
+                     OID_SUBJECT_KEY_IDENTIFIER,
+@@ -2101,7 +2161,7 @@
+     let mut current = leaf;
+     let mut path: Vec<&x509_cert::Certificate> = vec![leaf];
+     let mut budget = 0usize;
+-    if let Some(oid) = unrecognized_critical(leaf) {
++    if let Some(oid) = unrecognized_critical(leaf, Some(purpose)) {
+         return ChainOutcome {
+             ok: false,
+             anchored: false,
+@@ -2115,7 +2175,25 @@
+ 
+     let purpose_reason = match purpose {
+         SignerPurpose::CodeSigning => leaf_purpose_reason(leaf),
+-        SignerPurpose::ProvisioningProfile => leaf_ku_bc_reason(leaf),
++        SignerPurpose::ProvisioningProfile => {
++            let marker = |oid| leaf.tbs_certificate.extensions.iter().flatten().any(|ext| {
++                ext.extn_id.to_string() == oid && ext.extn_value.as_bytes() == [5, 0]
++            });
++            let valid = match super::cert::extract_subject_cn(leaf).as_deref() {
++                Some("Apple iPhone OS Provisioning Profile Signing") =>
++                    super::cert::extract_issuer_cn(leaf).as_deref() == Some("Apple iPhone Certification Authority"),
++                Some("Mac OS X Provisioning Profile Signing") => marker("1.2.840.113635.100.4.11"),
++                Some("WWDR Provisioning Profile Signing") =>
++                    marker("1.2.840.113635.100.12.19")
++                        && super::cert::extract_issuer_cn(leaf).as_deref() == Some("Apple System Integration CA 4"),
++                _ => false,
++            };
++            if !valid {
++                Some("not an Apple provisioning profile signer".into())
++            } else {
++                leaf_ku_bc_reason(leaf)
++            }
++        },
+     };
+     if let Some(reason) = purpose_reason {
+         return ChainOutcome {
+@@ -2174,7 +2252,7 @@
+                         warnings,
+                     };
+                 }
+-                if let Some(oid) = unrecognized_critical(p) {
++                if let Some(oid) = unrecognized_critical(p, None) {
+                     return ChainOutcome {
+                         ok: false,
+                         anchored: false,
+@@ -2414,18 +2492,15 @@
+                 .verify(&tbs, &sig)
+                 .is_ok();
+         }
+-        // Default (and by far the most common): SHA-256.
+-        rsa::pkcs1v15::VerifyingKey::<Sha256>::new(pub_key)
+-            .verify(&tbs, &sig)
+-            .is_ok()
++        sig_alg == OID_SHA256_WITH_RSA && rsa::pkcs1v15::VerifyingKey::<Sha256>::new(pub_key)
++            .verify(&tbs, &sig).is_ok()
+     } else if alg == OID_EC_PUBLIC_KEY {
+-        let Ok(vk) = p256::ecdsa::VerifyingKey::from_public_key_der(&pk_der) else {
+-            return false;
++        let digest = match sig_alg {
++            OID_ECDSA_WITH_SHA256 => SignerDigest::Sha256,
++            OID_ECDSA_WITH_SHA384 => SignerDigest::Sha384,
++            _ => return false,
+         };
+-        let Some(sig) = parse_ecdsa_signature(&sig_bytes) else {
+-            return false;
+-        };
+-        vk.verify(&tbs, &sig).is_ok()
++        verify_ec_signature(&pk_der, &sig_bytes, &tbs, digest)
+     } else {
+         false
+     }
+@@ -2564,16 +2639,7 @@
+ /// entry points and by [`resolve_now`] on native targets. Every new API takes
+ /// `now: Option<OffsetDateTime>` and resolves it through [`resolve_now`].
+ pub(crate) fn time_now() -> time::OffsetDateTime {
+-    // WASM builds have no reliable wall clock; a fixed reference keeps the
+-    // module compiling on wasm32 while native builds get real validity checks.
+-    #[cfg(target_arch = "wasm32")]
+-    {
+-        time::OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap()
+-    }
+-    #[cfg(not(target_arch = "wasm32"))]
+-    {
+-        time::OffsetDateTime::now_utc()
+-    }
++    time::OffsetDateTime::now_utc()
+ }
+ 
+ fn hex(bytes: &[u8]) -> String {
+diff --git a/crates/zsign-core/src/crypto/mod.rs b/crates/zsign-core/src/crypto/mod.rs
+--- a/crates/zsign-core/src/crypto/mod.rs
++++ b/crates/zsign-core/src/crypto/mod.rs
+@@ -28,6 +28,7 @@
+ //! ```
+ 
+ pub mod assets;
++mod browser_apple_ca;
+ pub mod cert;
+ pub mod cms;
+ pub mod cms_verify;
+diff --git a/crates/zsign-core/src/crypto/pkcs12.rs b/crates/zsign-core/src/crypto/pkcs12.rs
+--- a/crates/zsign-core/src/crypto/pkcs12.rs
++++ b/crates/zsign-core/src/crypto/pkcs12.rs
+@@ -28,6 +28,7 @@
+ use sha1::Sha1;
+ use sha2::{Sha224, Sha256, Sha384, Sha512};
+ use std::fmt;
++use zeroize::{Zeroize, Zeroizing};
+ 
+ /// Object identifiers used by PKCS#12 structures.
+ mod oid {
+@@ -104,6 +105,12 @@
+     pub certs: Vec<Vec<u8>>,
+ }
+ 
++impl Drop for P12Contents {
++    fn drop(&mut self) {
++        self.keys.zeroize();
++    }
++}
++
+ /// MAC verdict for one `extract_p12` run: `Verified` (macData present, HMAC
+ /// ok), `Mismatch` (present, bad), or `Absent` (macData is optional per RFC
+ /// 7292 Appendix D). Weighed against the content walk below.
+@@ -133,7 +140,7 @@
+     };
+ 
+     let mut corroborated = false;
+-    let auth_contents = decrypt_content_info(auth_safe, password, &mut corroborated)?;
++    let auth_contents = Zeroizing::new(decrypt_content_info(auth_safe, password, &mut corroborated)?);
+ 
+     // The MAC verdict alone cannot separate a mistyped password from a damaged
+     // container (RFC 7292 derives the MAC key from the password), so decide
+@@ -187,16 +194,16 @@
+     let mut contents = DerReader::new(auth_contents);
+     let ci_list = contents.read_sequence()?;
+ 
+-    let mut keys = Vec::new();
++    let mut keys = Zeroizing::new(Vec::new());
+     let mut certs = Vec::new();
+     let mut ci_reader = DerReader::new(ci_list);
+     while ci_reader.remaining() > 0 {
+         let ci = ci_reader.read_sequence()?;
+-        let safe_contents = decrypt_content_info(ci, password, &mut corroborated)?;
++        let safe_contents = Zeroizing::new(decrypt_content_info(ci, password, &mut corroborated)?);
+         collect_bags(&safe_contents, password, 0, &mut keys, &mut certs)?;
+     }
+ 
+-    Ok((P12Contents { keys, certs }, corroborated))
++    Ok((P12Contents { keys: std::mem::take(&mut *keys), certs }, corroborated))
+ }
+ 
+ /// Minimum and maximum PBKDF iteration counts accepted from untrusted input.
+@@ -474,7 +481,7 @@
+     }
+ 
+     let pbe = PbeParameter::parse(params)?;
+-    let bmp = bmp_string(password);
++    let bmp = Zeroizing::new(bmp_string(password));
+ 
+     if algorithm.oid == oid::PBE_RC2_40 {
+         return pbes1_decrypt::<Rc2>(
+@@ -538,8 +545,8 @@
+ where
+     C: BlockDecrypt,
+ {
+-    let key = pkcs12_kdf::<Sha1>(password, pbe.salt, pbe.iterations, 1, key_len)?;
+-    let iv = pkcs12_kdf::<Sha1>(password, pbe.salt, pbe.iterations, 2, 8)?;
++    let key = Zeroizing::new(pkcs12_kdf::<Sha1>(password, pbe.salt, pbe.iterations, 1, key_len)?);
++    let iv = Zeroizing::new(pkcs12_kdf::<Sha1>(password, pbe.salt, pbe.iterations, 2, 8)?);
+     let cipher = make_cipher(&key).ok_or_else(|| {
+         P12Error::Corrupt(format!(
+             "{name} key length {key_len} rejected by the cipher"
+@@ -603,7 +610,7 @@
+         }
+     }
+ 
+-    let mut key = vec![0u8; key_len];
++    let mut key = Zeroizing::new(vec![0u8; key_len]);
+     match salt.prf {
+         // RFC 8018 DEFAULT: an absent prf means HMAC-SHA-1.
+         None | Some(oid::HMAC_SHA1) => {
+@@ -732,8 +739,8 @@
+         return Err(CbcFailure::ShortIv);
+     }
+ 
+-    let mut previous = iv[..block_size].to_vec();
+-    let mut out = Vec::with_capacity(data.len());
++    let mut previous = Zeroizing::new(iv[..block_size].to_vec());
++    let mut out = Zeroizing::new(Vec::with_capacity(data.len()));
+ 
+     for chunk in data.chunks_exact(block_size) {
+         let mut block = Block::<C>::default();
+@@ -744,12 +751,13 @@
+         }
+         previous.copy_from_slice(chunk);
+         out.extend_from_slice(&block);
++        block.as_mut_slice().zeroize();
+     }
+ 
+     if !unpad_pkcs7(&mut out, block_size) {
+         return Err(CbcFailure::Padding);
+     }
+-    Ok(out)
++    Ok(std::mem::take(&mut *out))
+ }
+ 
+ /// Removes PKCS#7 padding, returning `false` if the padding is invalid.
+@@ -807,14 +815,14 @@
+ /// The MAC key is derived with the PKCS#12 KDF (id 3) using the MAC's
+ /// digest algorithm; the MAC itself is HMAC with that digest.
+ fn verify_mac(mac: &MacData<'_>, contents: &[u8], password: &str) -> Result<bool> {
+-    let bmp = bmp_string(password);
++    let bmp = Zeroizing::new(bmp_string(password));
+     let valid = match mac.digest_algorithm {
+         oid::SHA1 | oid::HMAC_SHA1 => {
+-            let key = pkcs12_kdf::<Sha1>(&bmp, mac.salt, mac.iterations, 3, 20)?;
++            let key = Zeroizing::new(pkcs12_kdf::<Sha1>(&bmp, mac.salt, mac.iterations, 3, 20)?);
+             hmac_verify::<Sha1>(&key, contents, mac.digest)
+         }
+         oid::SHA256 | oid::HMAC_SHA256 => {
+-            let key = pkcs12_kdf::<Sha256>(&bmp, mac.salt, mac.iterations, 3, 32)?;
++            let key = Zeroizing::new(pkcs12_kdf::<Sha256>(&bmp, mac.salt, mac.iterations, 3, 32)?);
+             hmac_verify::<Sha256>(&key, contents, mac.digest)
+         }
+         _ => {
+@@ -984,10 +992,11 @@
+     let u = <D as OutputSizeUser>::output_size();
+ 
+     let d = [id; V];
+-    let mut i = pad_to_v(salt, V);
+-    i.extend_from_slice(&pad_to_v(password, V));
+-
+-    let mut out = Vec::with_capacity(size.div_ceil(u) * u);
++    let mut i = Zeroizing::new(pad_to_v(salt, V));
++    let padded_password = Zeroizing::new(pad_to_v(password, V));
++    i.extend_from_slice(&padded_password);
++
++    let mut out = Zeroizing::new(Vec::with_capacity(size.div_ceil(u) * u));
+     for _ in 0..size.div_ceil(u) {
+         // A = HASH^iterations(D || I)
+         let mut h = D::default();
+@@ -1004,7 +1013,7 @@
+         // I = (I + B + 1) mod 2^(V*8): B is repeated over the whole I, a
+         // carry starts at each V-byte boundary, and the +1 is applied per
+         // boundary (RFC 7292 §B.2; verified against OpenSSL-produced files).
+-        let b = pad_to_v(&a, V);
++        let b = Zeroizing::new(pad_to_v(&a, V));
+         let mut carry = 1u16;
+         for k in (0..i.len()).rev() {
+             if k % V == V - 1 {
+@@ -1017,7 +1026,7 @@
+     }
+ 
+     out.truncate(size);
+-    Ok(out)
++    Ok(std::mem::take(&mut *out))
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/zsign-core/src/macho/parser.rs b/crates/zsign-core/src/macho/parser.rs
+--- a/crates/zsign-core/src/macho/parser.rs
++++ b/crates/zsign-core/src/macho/parser.rs
+@@ -167,6 +167,10 @@
+ const TEXT_SEGMENT_NAME: [u8; 16] = *b"__TEXT\0\0\0\0\0\0\0\0\0\0";
+ 
+ impl MachOFile {
++    pub fn into_data(self) -> Vec<u8> {
++        self.data
++    }
++
+     /// Parses a Mach-O binary from in-memory data.
+     ///
+     /// # Errors
+diff --git a/crates/zsign-core/src/macho/verify.rs b/crates/zsign-core/src/macho/verify.rs
+--- a/crates/zsign-core/src/macho/verify.rs
++++ b/crates/zsign-core/src/macho/verify.rs
+@@ -127,7 +127,7 @@
+     }
+ }
+ 
+-fn verify_slice(
++pub fn verify_slice(
+     data: &[u8],
+     slice: &crate::macho::ArchSlice,
+     inputs: &SignatureInputs<'_>,
+@@ -217,6 +217,9 @@
+ 
+     for cd in &cds {
+         let pages = check_code_pages_in_file(cd, data, slice);
++        if std::ptr::eq(*cd, strongest) {
++            report.pages = pages.clone();
++        }
+         let label = if std::ptr::eq(*cd, primary) {
+             String::new()
+         } else {
+@@ -276,7 +279,6 @@
+             }
+         }
+     }
+-    report.pages = check_code_pages_in_file(strongest, data, slice);
+     report.special_slots = strongest_slots.unwrap_or_default();
+     let child = |slot: u32| superblob.entries.iter().find(|e| e.slot == slot);
+     let xml_bound = primary
+@@ -334,13 +336,8 @@
+         if base != 0 || limit != 0 {
+             // Our signer uses exact virtual-address base/limit pairs.
+             let vm_matches = base == slice.text_segment_base && limit == slice.text_segment_size;
+-            // Apple's file-convention range remains a plausibility fallback
+-            // because __TEXT fileoff/filesize is not exposed by this parser.
+-            let file_space_ok = base <= slice.size as u64
+-                && limit >= 0x1000
+-                && limit <= slice.text_segment_size
+-                && base.saturating_add(limit) <= slice.size as u64;
+-            if !vm_matches && !file_space_ok {
++            let file_matches = base == slice.text_segment_fileoff && limit == slice.text_segment_size;
++            if !vm_matches && !file_matches {
+                 report.errors.push(format!(
+                     "executable segment range 0x{base:x}+0x{limit:x} does not match __TEXT"
+                 ));

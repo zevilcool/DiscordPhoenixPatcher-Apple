@@ -6,6 +6,10 @@ phoenix.apk
 worker-configuration.d.ts
 AGENTS.override.md
 /discord-phoenix-*
+/Vesktop-*.zip
+/Vesktop-*.AppImage
+/Vesktop-*.dmg
+/.vesktop-*/
 .env
 full.distro
 *.ipa
@@ -13,4 +17,8 @@ full.distro
 *.xcarchive/
 *.mobileprovision
 *.p12
+*.pfx
+*.key
+/signer/target/
+/src/ios/wasm/ios_signing_bg.wasm
 ExportOptions.plist

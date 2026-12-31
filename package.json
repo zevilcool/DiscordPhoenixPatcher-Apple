@@ -4,10 +4,12 @@
     "packageManager": "pnpm@12.18.0",
     "type": "module",
     "scripts": {
-        "dev": "astro dev",
-        "build": "pnpm generate-types && astro build",
+        "dev": "node signer/restore.ts && astro dev",
+        "build": "node signer/restore.ts && pnpm generate-types && astro build",
+        "build:signer": "node signer/build.ts",
         "preview": "wrangler dev",
         "patch-desktop": "node scripts/patchDesktop.ts",
+        "vencord": "node scripts/vencord.ts",
         "patch-apk": "node scripts/patchAndroid.ts",
         "patch-experiments": "node scripts/patchExperimentSettings.ts",
         "inspect-ios": "node scripts/inspectIos.ts",
@@ -16,9 +18,11 @@
         "export-apple": "node scripts/exportApple.ts",
         "deploy": "pnpm build && wrangler deploy",
         "generate-types": "wrangler types",
-        "test": "pnpm test:apple && pnpm check && pnpm fmt:check",
-        "test:apple": "node --test tests/*.test.ts",
-        "check": "pnpm generate-types && astro check",
+        "test": "node signer/restore.ts && node --test tests/*.test.ts && pnpm check && pnpm fmt:check",
+        "test:apple": "node --test tests/apple.test.ts",
+        "test:signer": "node signer/restore.ts && node signer/tests/run.ts",
+        "test:vencord": "node --test tests/vencord.test.ts",
+        "check": "node signer/restore.ts && pnpm generate-types && astro check",
         "fmt": "oxfmt --write",
         "fmt:check": "oxfmt --check"
     },
@@ -26,6 +30,7 @@
         "@astrojs/check": "^0.9.12",
         "@astrojs/cloudflare": "^14.4.9",
         "@astrojs/svelte": "^9.1.6",
+        "@xmldom/xmldom": "0.9.12",
         "@zip.js/zip.js": "^2.31.1",
         "astro": "^7.4.13",
         "plist": "^6.0.2",
@@ -39,7 +44,7 @@
         "wrangler": "^4.169.0"
     },
     "version": "1.0.0",
-    "description": "Build Discord Phoenix for desktop and Android, patch Apple apps to remove the account restriction and export Xcode development archives.",
+    "description": "Build Discord Phoenix for desktop and Android, patch Apple apps, sign authorized IPAs on iPhone and export Xcode development archives.",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/zevilcool/DiscordPhoenixPatcher-Apple.git"

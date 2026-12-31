@@ -93,6 +93,11 @@ function updateCrc(crc: number, bytes: Bytes) {
     return crc;
 }
 
+export function storeBytes(name: string, bytes: Bytes, unixMode: number): Entry {
+    const crc = (updateCrc(0xffffffff, bytes) ^ 0xffffffff) >>> 0;
+    return { name, method: 0, crc, size: bytes.length, body: new Blob([bytes]), unixMode };
+}
+
 export async function storeFile(name: string, file: ReadableStream<Bytes>, unixMode: number): Promise<Entry> {
     const parts: Blob[] = [];
     let chunks: Bytes[] = [];
@@ -162,6 +167,7 @@ export function pack(entries: Entry[]) {
     let offset = 0;
     for (const entry of entries) {
         const name = utf8.encode(entry.name);
+        if (name.length > 0xffff) throw new Error("Archive filename exceeds the ZIP size limit.");
         const local = new Uint8Array(30);
         const header = view(local);
         header.setUint32(0, 0x04034b50, true);

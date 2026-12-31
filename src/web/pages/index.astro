@@ -54,10 +54,17 @@ import IosDownload from "../components/IosDownload.svelte";
                     </p>
                 </section>
                 <section>
+                    <h3>Vencord desktop</h3>
+                    <p>
+                        Download Vesktop for Windows, Linux or macOS and verify its checksum. This is a separate app
+                        with Vencord support. It leaves Phoenix unchanged.
+                        <code>node scripts/vencord.ts</code>
+                    </p>
+                </section>
+                <section>
                     <h3>iOS</h3>
                     <p>
-                        Patch an existing development build to remove Phoenix’s account restriction, then re-sign it
-                        with your Apple development identity.
+                        Use the iOS tab to patch and sign directly on your iPhone. To patch only from a terminal, run
                         <code>pnpm patch-ios App.ipa</code>
                     </p>
                 </section>
@@ -94,36 +101,20 @@ import IosDownload from "../components/IosDownload.svelte";
                     </label>
                 </fieldset>
                 <section id="desktop-panel" aria-labelledby="desktop-label">
-                    <p>Download and patch Phoenix from Discord's server.</p>
                     <DesktopDownload client:load />
                 </section>
                 <section id="macos-panel" aria-labelledby="macos-label">
-                    <h2>Build for Mac</h2>
-                    <p>Check About This Mac for your chip or processor.</p>
                     <DesktopDownload mac client:load />
-                    <div class="instructions">
-                        <DetailsCard title="Verify the extracted app">
-                            <p>
-                                Run this from the project folder on a Mac, replacing the path with the extracted app’s
-                                location.
-                            </p>
-                            <code>pnpm inspect-mac "/path/to/Discord Development.app"</code>
-                            <p>
-                                If macOS blocks the patched app, keep Gatekeeper enabled and use the signed original
-                                build.
-                            </p>
-                        </DetailsCard>
-                    </div>
                 </section>
                 <section id="android-panel" aria-labelledby="android-label">
                     <p>Download and patch the latest Discord Alpha APK from the Google Play Store.</p>
                     <DownloadForm client:load />
                 </section>
                 <section id="ios-panel" aria-labelledby="ios-label">
-                    <h2>Patch an iOS build</h2>
+                    <h2>Patch and sign on iPhone</h2>
                     <p>
-                        Patch an IPA exported from Xcode to remove Phoenix’s account restriction. The file stays on this
-                        device. Re-sign the patched IPA before installing it on an iPhone.
+                        Choose an unencrypted IPA you’re authorized to test. Your files stay on this device. Signing is
+                        optional and installation is a separate step.
                     </p>
                     <IosDownload client:load />
                 </section>
@@ -191,10 +182,6 @@ import IosDownload from "../components/IosDownload.svelte";
     h2 {
         margin: 0 0 0.45rem;
         font-size: 1.25rem;
-    }
-
-    .instructions {
-        margin-top: 1rem;
     }
 
     header a {
@@ -345,14 +332,14 @@ import IosDownload from "../components/IosDownload.svelte";
         font-weight: 600;
     }
 
-    input:not([type="checkbox"]),
+    input:not([type="checkbox"], [type="radio"]),
     select,
     button {
         font: inherit;
         min-height: 3rem;
     }
 
-    input:not([type="checkbox"]),
+    input:not([type="checkbox"], [type="radio"]),
     select {
         box-sizing: border-box;
         width: 100%;

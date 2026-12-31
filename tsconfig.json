@@ -2,5 +2,6 @@
     "extends": "astro/tsconfigs/strict",
     "compilerOptions": {
         "types": ["node", "./worker-configuration.d.ts"]
-    }
+    },
+    "exclude": ["node_modules", "dist", "signer/target", "DiscordPhoenixPatcher"]
 }

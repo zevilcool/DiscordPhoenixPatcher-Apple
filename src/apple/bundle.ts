@@ -23,33 +23,45 @@ export function bundleId(info: Record<string, PlistValue>) {
     return id;
 }
 
-export function readBundleInfo(bytes: Uint8Array, platform: ApplePlatform) {
-    const info = dictionary(parse(bytes));
-    function field(key: string) {
-        const value = info[key];
-        if (typeof value !== "string" || !value.trim() || /\p{Cc}/u.test(value)) {
-            throw new Error(`Missing or invalid ${key} in Info.plist.`);
-        }
-        return value;
+function field(info: Record<string, PlistValue>, key: string) {
+    const value = info[key];
+    if (typeof value !== "string" || !value.trim() || /\p{Cc}/u.test(value)) {
+        throw new Error(`Missing or invalid ${key} in Info.plist.`);
     }
+    return value;
+}
 
-    const executable = field("CFBundleExecutable");
+export function bundleCode(info: Record<string, PlistValue>, platform: ApplePlatform, type: "APPL" | "XPC!" | "FMWK") {
+    const executable = field(info, "CFBundleExecutable");
     if (/[\\/:]/.test(executable) || executable === "." || executable === "..") {
         throw new Error("Invalid executable name in Info.plist.");
     }
     const id = bundleId(info);
-    if (info.CFBundlePackageType !== "APPL") throw new Error("Expected an app bundle.");
+    if (info.CFBundlePackageType !== type)
+        throw new Error(type === "APPL" ? "Expected an app bundle." : `Invalid ${type} bundle type for ${id}.`);
     const platforms = info.CFBundleSupportedPlatforms;
     const expected = platform === "ios" ? "iPhoneOS" : "MacOSX";
     if (platforms !== undefined && (!Array.isArray(platforms) || !platforms.includes(expected))) {
         throw new Error(`This app does not target ${expected}.`);
     }
+    return { executable, id };
+}
+
+export function readBundleInfo(bytes: Uint8Array, platform: ApplePlatform) {
+    const info = dictionary(parse(bytes));
+    const { executable, id } = bundleCode(info, platform, "APPL");
     const minimum = platform === "ios" ? "MinimumOSVersion" : "LSMinimumSystemVersion";
-    const minimumOS = info[minimum] === undefined ? undefined : field(minimum);
+    const minimumOS = info[minimum] === undefined ? undefined : field(info, minimum);
     if (minimumOS && !/^\d+(?:\.\d+){0,2}$/.test(minimumOS)) {
         throw new Error(`Invalid ${minimum} in Info.plist.`);
     }
-    return { id, executable, version: field("CFBundleShortVersionString"), build: field("CFBundleVersion"), minimumOS };
+    return {
+        id,
+        executable,
+        version: field(info, "CFBundleShortVersionString"),
+        build: field(info, "CFBundleVersion"),
+        minimumOS
+    };
 }
 
 export function supportsVersion(version: string, minimum: string) {
