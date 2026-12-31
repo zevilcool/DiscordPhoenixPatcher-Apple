@@ -6,13 +6,14 @@
         description?: string;
         status?: string;
         filled?: boolean;
+        open?: boolean;
         children: Snippet;
     }
 
-    let { title, description, status, filled = false, children }: Props = $props();
+    let { title, description, status, filled = false, open = false, children }: Props = $props();
 </script>
 
-<details class:filled>
+<details class:filled {open}>
     <summary>
         <span class="title">{title}</span>
         {#if description}

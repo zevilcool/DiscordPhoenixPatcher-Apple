@@ -9,6 +9,7 @@ export interface BuildRequest {
     language: string;
     packageName: string;
     key?: JsonWebKey;
+    files?: File[];
 }
 
 export interface SplitProgress {
@@ -122,12 +123,19 @@ async function downloadApk(version: number, split: string): Promise<Blob> {
 self.onmessage = async ({ data }: MessageEvent<BuildRequest>) => {
     try {
         const { architecture, density, language, packageName, key = sharedKey } = data;
-        const version = await latestAlpha();
         const splits = selectedSplits(architecture, density, language);
-        notify({ downloads: splits.map(split => ({ split, loaded: 0, done: false })) });
-        const files = await Promise.all(splits.map(split => downloadApk(version, split)));
+        let version: number | undefined;
+        let files: Blob[];
+        if (data.files) {
+            files = data.files;
+        } else {
+            const latest = await latestAlpha();
+            version = latest;
+            notify({ downloads: splits.map(split => ({ split, loaded: 0, done: false })) });
+            files = await Promise.all(splits.map(split => downloadApk(latest, split)));
+        }
         const apk = await buildApk(files, packageName, key, notify);
-        notify({ apk, filename: `${packageName}-${version}-${architecture}.apk` });
+        notify({ apk, filename: `${packageName}-${version ?? "local"}-${architecture}.apk` });
     } catch (error) {
         console.error(error);
         notify({ error: error instanceof Error ? error.message : "Could not build the APK." });

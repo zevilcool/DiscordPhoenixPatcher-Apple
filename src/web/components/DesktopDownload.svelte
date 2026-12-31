@@ -8,7 +8,7 @@
     import DetailsCard from "./DetailsCard.svelte";
     import VesktopDownload from "./VesktopDownload.svelte";
 
-    const { mac = false }: { mac?: boolean } = $props();
+    const { mac = false, staticSite = false }: { mac?: boolean; staticSite?: boolean } = $props();
     let client = $state("phoenix");
     let platform = $state<DesktopRequest["platform"]>("linux");
     let arch = $state<DesktopRequest["arch"]>("x64");
@@ -51,7 +51,7 @@
 
     function submit(event: SubmitEvent) {
         event.preventDefault();
-        if (worker || client !== "phoenix") return;
+        if (worker || client !== "phoenix" || staticSite) return;
         reset();
         status = "Downloading the desktop app…";
         try {
@@ -198,13 +198,22 @@
                 </p>
             </div>
         {/if}
-        <button type="submit" disabled={!!status}
-            >{mac
-                ? original
-                    ? "Download original macOS ZIP"
-                    : "Build patched macOS ZIP"
-                : "Build patched desktop ZIP"}</button
-        >
+        {#if staticSite}
+            <p>Build Phoenix on your computer. Download the source and install dependencies using Run locally above.</p>
+            <code
+                >node scripts/patchDesktop.ts --platform {mac ? "osx" : platform} --architecture {arch}{mac && original
+                    ? " --original"
+                    : ""}{!experiments ? " --no-experiments" : ""}</code
+            >
+        {:else}
+            <button type="submit" disabled={!!status}
+                >{mac
+                    ? original
+                        ? "Download original macOS ZIP"
+                        : "Build patched macOS ZIP"
+                    : "Build patched desktop ZIP"}</button
+            >
+        {/if}
         {#if status}
             <small role="status">{status}</small>
         {/if}

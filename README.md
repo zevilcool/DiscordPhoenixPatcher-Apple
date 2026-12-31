@@ -2,6 +2,10 @@
 
 Download Discord Phoenix for desktop, build an Android APK, or patch and sign an authorized iOS build directly on an iPhone. The macOS tools support Apple silicon and Intel Macs. iOS signing supports unencrypted ARM64 device builds.
 
+The [GitHub Pages website](https://zevilcool.github.io/DiscordPhoenixPatcher-Apple/) supports Android and iOS in the browser. On Android, choose your device options, download the four linked APK parts for the same version, select each part in its labeled field, then build the APK. GitHub Pages cannot run the download proxy, so downloading the parts is a separate step. APK processing, IPA processing and iOS signing stay on your device. Installing an app is a separate step.
+
+Run `pnpm build:pages` to build this static version in `dist/pages`. Publish that directory, including `.nojekyll`, from the root of the `gh-pages` branch. This deployment uses the repository path `/DiscordPhoenixPatcher-Apple/`; set `site` and `base` in `astro.pages.config.ts` for a different repository. The Pages build serves the existing signer as gzip and decompresses it in the browser. Phoenix desktop builds use the CLI on this site; the full server build retains automatic downloads.
+
 For Vencord plugins and themes, use [Vencord desktop](#vencord-desktop) on Windows, Linux or macOS. It runs in Vesktop alongside Phoenix.
 
 This project builds on [Vendicated/DiscordPhoenixPatcher](https://github.com/Vendicated/DiscordPhoenixPatcher/tree/3422a81ddeac63ddc6bef7f18d963556732fdd9e) by Vendicated and [the upstream contributors](https://github.com/Vendicated/DiscordPhoenixPatcher/graphs/contributors).

@@ -3,6 +3,12 @@ import DesktopDownload from "../components/DesktopDownload.svelte";
 import DetailsCard from "../components/DetailsCard.svelte";
 import DownloadForm from "../components/DownloadForm.svelte";
 import IosDownload from "../components/IosDownload.svelte";
+
+interface Props {
+    staticSite?: boolean;
+}
+
+const { staticSite = false } = Astro.props;
 ---
 
 <!doctype html>
@@ -101,14 +107,14 @@ import IosDownload from "../components/IosDownload.svelte";
                     </label>
                 </fieldset>
                 <section id="desktop-panel" aria-labelledby="desktop-label">
-                    <DesktopDownload client:load />
+                    <DesktopDownload {staticSite} client:load />
                 </section>
                 <section id="macos-panel" aria-labelledby="macos-label">
-                    <DesktopDownload mac client:load />
+                    <DesktopDownload mac {staticSite} client:load />
                 </section>
                 <section id="android-panel" aria-labelledby="android-label">
                     <p>Download and patch the latest Discord Alpha APK from the Google Play Store.</p>
-                    <DownloadForm client:load />
+                    <DownloadForm {staticSite} client:load />
                 </section>
                 <section id="ios-panel" aria-labelledby="ios-label">
                     <h2>Patch and sign on iPhone</h2>

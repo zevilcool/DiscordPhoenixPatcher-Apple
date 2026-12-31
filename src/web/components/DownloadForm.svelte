@@ -3,7 +3,7 @@
 
     import { defaultPackage, validatePackage } from "../../android/manifest.ts";
     import { generateKey } from "../../android/sign.ts";
-    import { architectures, densities, languages } from "../../android/splits.ts";
+    import { architectures, densities, languages, latestAlpha, selectedSplits, tracker } from "../../android/splits.ts";
     import type { Progress } from "../../shared/progress.ts";
     import { detectAndroidArchitecture } from "../browser/architecture.ts";
     import { saveDownload } from "../browser/saveDownload.ts";
@@ -11,6 +11,8 @@
     import DetailsCard from "./DetailsCard.svelte";
 
     const localKeyStorage = "discord-phoenix-patcher-local-signing-key";
+    const { staticSite = false }: { staticSite?: boolean } = $props();
+    const splitLabels = ["Base APK", "Architecture APK", "Screen density APK", "Language APK"];
 
     let architecture = $state("arm64_v8a");
     let architectureEdited = false;
@@ -24,7 +26,25 @@
     let usingLocalKey = $state(false);
     let generatingKey = $state(false);
     let download = $state<{ url: string; filename: string }>();
+    let localFiles = $state<Array<FileList | undefined>>([undefined, undefined, undefined, undefined]);
+    let version = $state<number>();
+    let loadingLinks = $state(false);
+    let linksError = $state("");
+    const splits = $derived(selectedSplits(architecture, density, language));
+    const localReady = $derived(localFiles.every(files => files?.length === 1));
     let worker: Worker | undefined;
+
+    async function loadLinks() {
+        loadingLinks = true;
+        linksError = "";
+        try {
+            version = await latestAlpha();
+        } catch {
+            linksError = "Could not get APK download links. You can still select four matching APK files below.";
+        } finally {
+            loadingLinks = false;
+        }
+    }
 
     function readLocalKey(): string | null {
         try {
@@ -79,7 +99,7 @@
 
     function submit(event: SubmitEvent) {
         event.preventDefault();
-        if (busy || generatingKey) {
+        if (busy || generatingKey || (staticSite && !localReady)) {
             return;
         }
         busy = true;
@@ -116,7 +136,14 @@
                 error = event.message || "The build worker stopped.";
                 finish();
             };
-            worker.postMessage({ architecture, density, language, packageName, key } satisfies BuildRequest);
+            worker.postMessage({
+                architecture,
+                density,
+                language,
+                packageName,
+                key,
+                files: staticSite ? localFiles.map(files => files![0]) : undefined
+            } satisfies BuildRequest);
         } catch (cause) {
             error = cause instanceof Error ? cause.message : "Could not start the build.";
             finish();
@@ -136,6 +163,7 @@
     });
 
     onMount(async () => {
+        if (staticSite) void loadLinks();
         usingLocalKey = readLocalKey() !== null;
         for (const locale of navigator.languages) {
             const code = locale.split("-")[0].toLowerCase();
@@ -160,7 +188,12 @@
     <div class="form-fields">
         <label>
             Architecture
-            <select name="architecture" bind:value={architecture} onchange={() => (architectureEdited = true)}>
+            <select
+                name="architecture"
+                bind:value={architecture}
+                onchange={() => (architectureEdited = true)}
+                disabled={busy}
+            >
                 {#each Object.entries(architectures) as [value, label]}
                     <option {value}>{label}</option>
                 {/each}
@@ -168,7 +201,7 @@
         </label>
         <label>
             Screen density
-            <select name="density" bind:value={density}>
+            <select name="density" bind:value={density} disabled={busy}>
                 {#each Object.entries(densities) as [value, label]}
                     <option {value}>{label}</option>
                 {/each}
@@ -176,7 +209,7 @@
         </label>
         <label>
             Language
-            <select name="language" bind:value={language}>
+            <select name="language" bind:value={language} disabled={busy}>
                 {#each Object.entries(languages) as [value, label]}
                     <option {value}>{label}</option>
                 {/each}
@@ -184,9 +217,51 @@
         </label>
         <label>
             Package name
-            <input bind:value={packageName} required maxlength="127" spellcheck="false" autocapitalize="none" />
+            <input
+                bind:value={packageName}
+                required
+                maxlength="127"
+                spellcheck="false"
+                autocapitalize="none"
+                disabled={busy}
+            />
         </label>
     </div>
+    {#if staticSite}
+        <DetailsCard title="1. Download the four APK files" filled open>
+            <p>Save all four files, then select them below. Use the same version for every file.</p>
+            {#if version}
+                <p>Discord Alpha {version}</p>
+                <ul class="split-links">
+                    {#each splits as split, index}
+                        <li>
+                            <a
+                                href={`${tracker}/download/${version}/${split}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {splitLabels[index]}: {split}.apk
+                            </a>
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
+            <button type="button" onclick={loadLinks} disabled={busy || loadingLinks}>
+                {loadingLinks ? "Finding the latest alpha…" : "Refresh download links"}
+            </button>
+            {#if linksError}<small role="alert">{linksError}</small>{/if}
+        </DetailsCard>
+        <h3>2. Select the downloaded files</h3>
+        <div class="form-fields">
+            {#each splitLabels as label, index}
+                <label>
+                    {label} ({splits[index]}.apk)
+                    <input type="file" bind:files={localFiles[index]} accept=".apk" required disabled={busy} />
+                </label>
+            {/each}
+        </div>
+        <p>These files stay on your device. Keep this tab open while your browser merges, patches and signs the APK.</p>
+    {/if}
     <DetailsCard title="APK signing" status={usingLocalKey ? "Local key" : "Shared key"}>
         <p>
             <strong>Shared key (default).</strong> Updates work across browsers, even after you clear site data. It's less
@@ -208,7 +283,8 @@
             </button>
         {/if}
     </DetailsCard>
-    <button type="submit" disabled={busy || generatingKey}>Build and download APK</button>
+    <button type="submit" disabled={busy || generatingKey || (staticSite && !localReady)}>Build and download APK</button
+    >
     {#if downloads.length}
         <div class="downloads">
             {#each downloads as file (file.split)}
@@ -252,6 +328,17 @@
         justify-self: start;
         border: 1px solid var(--accent);
         background: transparent;
+        color: var(--accent);
+    }
+
+    .split-links {
+        display: grid;
+        gap: 0.5rem;
+        margin: 0;
+        padding-inline-start: 1.25rem;
+    }
+
+    .split-links a {
         color: var(--accent);
     }
 

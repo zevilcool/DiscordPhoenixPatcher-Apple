@@ -6,6 +6,7 @@
     "scripts": {
         "dev": "node signer/restore.ts && astro dev",
         "build": "node signer/restore.ts && pnpm generate-types && astro build",
+        "build:pages": "node signer/restore.ts && astro build --config astro.pages.config.ts",
         "build:signer": "node signer/build.ts",
         "preview": "wrangler dev",
         "patch-desktop": "node scripts/patchDesktop.ts",
