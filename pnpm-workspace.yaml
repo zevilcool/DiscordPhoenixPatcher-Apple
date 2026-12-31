@@ -1,0 +1,5 @@
+allowBuilds:
+    esbuild: true
+    workerd: true
+minimumReleaseAgeExclude:
+    - "@zip.js/zip.js@2.31.1"
