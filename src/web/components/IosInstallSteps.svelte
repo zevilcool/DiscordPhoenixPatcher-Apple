@@ -13,7 +13,7 @@
     <ol>
         <li>
             In Safari, tap <strong>Download and patch IPA</strong> above, then <strong>Save Phoenix IPA</strong>. Save
-            <strong>Discord-Phoenix-{iosSource.version}.ipa</strong> in Files → Downloads.
+            <strong>{iosSource.outputFilename}</strong> in Files → Downloads.
         </li>
         <li>
             Get <a href="https://apps.apple.com/app/id1543537943" target="_blank" rel="noopener noreferrer"
@@ -65,7 +65,7 @@
         </li>
         <li>
             Under <strong>My Apps</strong>, refresh SideStore first if setup has just finished. Then tap
-            <strong>+</strong> and select <strong>Discord-Phoenix-{iosSource.version}.ipa</strong> from Files.
+            <strong>+</strong> and select <strong>{iosSource.outputFilename}</strong> from Files.
         </li>
         <li>Wait for signing and installation to finish, then open Discord Phoenix from the Home Screen.</li>
         <li>

@@ -5,7 +5,7 @@ Checked January 1, 2027, on Linux with Node.js 24 and Chromium at 390 × 844.
 | Flow                                  | Result                                                                                                                                                                |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | iPhone automatic download             | The browser fetched the provider IPA, verified its SHA-256, patched the app and saved an IPA without a user upload. Its output matched the CLI byte for byte.         |
-| iPhone archive                        | ZIP integrity passed. Only the PhoenixFatClient and DiscordExtensionShared binaries changed; all other file contents were preserved.                                  |
+| Initial iPhone archive                | ZIP integrity passed. At this stage only the PhoenixFatClient and DiscordExtensionShared binaries changed; the device metadata correction is documented below.        |
 | Android automatic download            | The browser fetched the latest alpha parts, merged and patched them, signed the APK and offered installation steps. Android apksigner verified APK v2 signing.        |
 | Windows x64, Linux x64, macOS ARM64   | Each browser worker fetched the source from the public backend, patched and packaged it, and saved a ZIP. ZIP integrity passed.                                       |
 | Windows ARM64, Linux ARM64, macOS x64 | The same website packaging function processed the backend response and produced ZIPs with valid archive integrity.                                                    |
@@ -23,7 +23,7 @@ The iOS source was Discord 358.0 (125070), requiring iOS 18.0 or later:
 
     3dc2d33a680757bc30d83033e97cc63b828155b755d892bf9a209b7e441a2cf8
 
-The generated iOS output was 111,760,593 bytes:
+The initial iOS output, before the device metadata correction, was 111,760,593 bytes:
 
     9c3ab85512175c0a401918079aa49eca67887d10e147998ea0cefe5ca15f3dfb
 
@@ -120,3 +120,62 @@ failures retained the last signing step, cleared credentials, restored form
 controls and caused no horizontal overflow. Production assets retained the
 Apple trust anchors. Physical Safari signing, installation and launch still
 require testing on the reported iPhone.
+
+## iPhone device-list rejection
+
+SideInstaller rejected the tester’s iPhone with `DeviceNotSupportedByThinning`.
+The pinned Discord 358.0 source and previous patched output both list 82
+non-iPhone devices in `UISupportedDevices`, excluding the compatibility IDs
+`iPhone13,4` and `iPhone12,5` shown in the tester’s error. The main app already
+declares `UIDeviceFamily: [1, 2]`. Its executable and Phoenix frameworks are
+ARM64 iPhoneOS binaries. This establishes the metadata rejection; it does not
+establish that the iPad-thinned resources are complete for iPhone.
+
+The four compiled asset catalogs were inspected through their BOM rendition
+tables. The main catalog contains 1,502 renditions: 1,400 universal and 102
+iPad-specific, with 1× and 2× scales. PhoenixFatClient contains 166 universal
+renditions, including four at 3×. The widget and share catalogs contain 96
+and 11 universal renditions respectively. These observations are limited to
+packaged assets, without an original universal archive for comparison. No
+missing assets were reconstructed. No replacement iPhone/universal provider
+build was established.
+
+Only for the exact pinned source checksum, the patcher removes
+`UISupportedDevices` before signing. It retains device families, minimum iOS,
+required capabilities and every other plist value. The direct Safari signer
+uses the corrected bytes for both the emitted plist and signature seals.
+Unknown source IPAs that exclude iPhone are rejected. Model-limited iPhone
+sources retain their list and report that the exact hardware was not checked.
+Checksum results are cached per immutable Blob so automatic downloading and
+metadata preparation do not allocate a second full-file hashing buffer.
+
+The new output is `Discord-Phoenix-358.0-iphone-test.ipa`, 111,764,141 bytes:
+
+    d2d28d10a060ea5fab0761cb6f29dec35c5ba0b15aaec2fc46000d964a286990
+
+ZIP integrity passed. Comparison against the original source found exactly
+three changed files: the main Info.plist and the two existing Phoenix patch
+targets. All other files, including assets, are byte-for-byte unchanged. The
+signing bundle tree prepares the same corrected plist and still discovers
+four extensions and eight frameworks.
+
+All 50 regression checks passed with `PHOENIX_TEST_IPA` pointing to the real
+source, including the checksum mismatch, unknown iPad source and real archive
+comparison cases. All 21 signing integration checks passed with independent
+code-page, metadata, resource and CMS verification. Those signing checks use
+synthetic identities; the real frameworks are inside a synthetic app. The
+tester’s full app has not been signed with their credentials. Production WASM
+and Apple trust anchors are unchanged. Type checking has no errors or warnings
+and the two existing generated-binding hints. Both website builds passed.
+
+At a 390-pixel viewport, Chromium downloaded the source through the public
+backend and generated the new IPA. The saved browser output exactly matched
+the CLI checksum above. The test-build warning and recovery guide were
+visible. Uploading the older patched IPA produced the expected thinning
+rejection and fresh-download instruction. Neither result caused horizontal
+overflow. This browser check does not simulate Safari’s native installer.
+
+The download and guide explicitly identify this as an iPhone test build.
+Testers must discard older imported IPAs, download the new file and sign that
+file again. Physical iPhone installation, complete asset compatibility and
+application launch remain unverified.

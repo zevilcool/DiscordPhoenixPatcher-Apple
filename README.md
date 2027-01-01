@@ -88,6 +88,8 @@ Patching a Mac executable invalidates Discord’s signature. macOS may block the
 
 Choose **iOS → Download and patch IPA** on the website. The site automatically fetches Discord 358.0 (125070), verifies its checksum and patches both the Phoenix access gate in PhoenixFatClient.framework and the startup choice in DiscordExtensionShared.framework. Tap **Save Phoenix IPA** when it finishes. No separate IPA search or upload is required.
 
+The current result is **Discord-Phoenix-358.0-iphone-test.ipa**. The provider IPA was thinned for iPad and its `UISupportedDevices` list excluded iPhone. Only for that exact checksum-verified source, the patcher removes this list before signing. `UIDeviceFamily`, required capabilities and minimum iOS stay unchanged. This fixes the known device-list rejection; it does not restore thinned assets or establish full iPhone compatibility. Installation and launch still need a physical iPhone test. Unknown sources that exclude iPhone are rejected instead of having their restrictions removed.
+
 This source requires **iOS 18.0 or later**. It comes from dl.redeem.saarland, a third-party mirror also used by [Sunbird](https://sunbird.tools/), whose published SHA-256 is pinned in src/ios/provider.ts. The service verifies the source before caching it, and the browser independently verifies the downloaded source before patching. The website does not decrypt App Store apps.
 
     3dc2d33a680757bc30d83033e97cc63b828155b755d892bf9a209b7e441a2cf8
@@ -101,10 +103,12 @@ You need ESign already installed, a valid .p12 signing identity, its password an
 1. Tap **Download and patch IPA → Save Phoenix IPA** and save the finished file to Files → Downloads.
 2. In **ESign → File → ⋯ → Import**, import your .p12 and .mobileprovision files. Extract their ZIP first if needed.
 3. Tap the .p12 → **Import Certificate Management**, then enter its password. Import the profile into certificate management too. Labels can vary by ESign version.
-4. Import **Discord-Phoenix-358.0.ipa**, tap it and choose **Import App Library**.
+4. Import **Discord-Phoenix-358.0-iphone-test.ipa**, tap it and choose **Import App Library**.
 5. In **Apps → Unsigned**, tap Phoenix → **Signature** and select your valid certificate and matching profile.
 6. Enable **Install after signed**, tap **Signature**, wait and accept iOS’s **Install** prompt.
 7. Let the Home Screen installation finish and follow the device setup prompts for your signing method before opening Phoenix.
+
+**DeviceNotSupportedByThinning:** delete the older IPA from Files and your signer’s imported app library. Download the new iPhone test IPA, sign that new file and retry. A previously signed copy must be signed again after metadata changes. Keep the exact error if installation or launch still fails. Prefer an iPhone or universal source IPA when available.
 
 **Registered-devices profile error:** “Choose a development or ad hoc profile that lists registered devices” came from this website’s optional Safari signer. It now supports valid enterprise profiles with `ProvisionsAllDevices: true` and an Apple Distribution identity without demanding a UDID list. Development and ad hoc profiles retain their device checks. App Store profiles are unsupported for direct installation. A filename such as **The Saudi British Bank.mobileprovision** does not establish its type, validity or your permission to use it. The profile alone is not a signing identity. Ask the issuer about expiry, revocation, matching certificates or device coverage.
 

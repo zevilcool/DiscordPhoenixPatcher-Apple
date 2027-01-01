@@ -1,3 +1,5 @@
+import { blobSha256 } from "../../shared/checksum.ts";
+
 export async function fetchApp(
     url: string,
     expected: { size: number; sha256: string },
@@ -24,8 +26,7 @@ export async function fetchApp(
     const blob = new Blob(chunks);
     chunks.length = 0;
     progress("Verifying the source app’s SHA-256…");
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
-    if (Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("") !== expected.sha256)
+    if ((await blobSha256(blob)) !== expected.sha256)
         throw new Error("The provider app failed SHA-256 verification. Nothing was patched.");
     return blob;
 }

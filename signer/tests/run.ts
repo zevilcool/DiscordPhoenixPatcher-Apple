@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { buildBinary } from "plist";
+import { buildBinary, parse } from "plist";
 
 import { patchExecutable, withIpa } from "../../src/ios/archive.ts";
 import { signIpa, type SigningFiles } from "../../src/ios/sign.ts";
@@ -286,22 +286,32 @@ try {
         "phoenix",
         "compressed",
         "inferred-bundles",
+        "device-limited",
         "enterprise",
         "enterprise-no-udid"
     ]) {
         const enterprise = variant.startsWith("enterprise");
         const identity = enterprise
             ? "dist"
-            : ["modern", "phoenix", "compressed", "inferred-bundles"].includes(variant)
+            : ["modern", "phoenix", "compressed", "inferred-bundles", "device-limited"].includes(variant)
               ? "dev"
               : variant;
         const profileName = enterprise
             ? "enterprise"
-            : ["legacy", "unicode", "empty", "phoenix", "compressed", "inferred-bundles"].includes(variant)
+            : ["legacy", "unicode", "empty", "phoenix", "compressed", "inferred-bundles", "device-limited"].includes(
+                    variant
+                )
               ? "dev"
               : variant;
         const patch = variant === "phoenix";
         const changes: Record<string, Uint8Array> = {};
+        if (variant === "device-limited") {
+            changes[root + "Info.plist"] = buildBinary({
+                ...metadata,
+                UIDeviceFamily: [1, 2],
+                UISupportedDevices: ["iPhone13,4"]
+            });
+        }
         if (variant === "inferred-bundles") {
             const { CFBundlePackageType, ...info } = metadata;
             for (const [name, point] of [
@@ -340,6 +350,11 @@ try {
         const expectedExecutables = variant === "inferred-bundles" ? 6 : 4;
         assert.equal(result.report.extensions, variant === "inferred-bundles" ? 3 : 1);
         const verified = await verifyIpa(result.blob, temporary, rootCA.pem, expectedExecutables);
+        if (variant === "device-limited") {
+            const entry = (await readZip(result.blob)).find(entry => entry.name === root + "Info.plist")!;
+            assert.deepEqual(parse(new Uint8Array(await unpack(entry))), parse(changes[root + "Info.plist"]));
+            assert.match(result.report.warnings[0], /model has not been checked/);
+        }
         for (const entry of await readZip(result.blob)) {
             if (entry.name.endsWith("/Test") || entry.name.endsWith("/Sample")) assert.equal(entry.method, 8);
         }

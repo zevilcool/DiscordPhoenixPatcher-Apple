@@ -16,7 +16,10 @@ self.onmessage = async () => {
         const source = await fetchApp(apiUrl("/api/ios"), iosSource, status);
         status("Checking the IPA and preparing the patch…");
         const { blob } = await patchIpa(source, undefined, undefined, status);
-        self.postMessage({ blob, filename: "Discord-Phoenix-" + iosSource.version + ".ipa" } satisfies ProviderMessage);
+        self.postMessage({
+            blob,
+            filename: iosSource.outputFilename
+        } satisfies ProviderMessage);
     } catch (cause) {
         self.postMessage({
             error: cause instanceof Error ? cause.message : "Could not prepare the iPhone app."

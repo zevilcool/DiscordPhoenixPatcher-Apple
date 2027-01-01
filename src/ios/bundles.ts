@@ -3,6 +3,7 @@ import { parse } from "plist";
 
 import { bundleCode, dictionary, readBundleInfo, supportsVersion } from "../apple/bundle.ts";
 import type { Bytes } from "../shared/binary.ts";
+import { iphoneDeviceWarnings, prepareIphoneInfo } from "./compatibility.ts";
 
 export interface Bundle {
     root: string;
@@ -51,9 +52,13 @@ async function readBundle(root: string, files: Map<string, FileEntry>, app: stri
     return { root, id: metadata.id, info, executable, framework, children: [], libraries: [], resources: [] };
 }
 
-export async function signingBundles(files: Map<string, FileEntry>, app: string, version: string) {
+export async function signingBundles(files: Map<string, FileEntry>, app: string, version: string, ipa?: Blob) {
     if (version) supportsVersion(version, "0");
     const main = await readBundle(app, files, app, version);
+    const prepared = ipa
+        ? await prepareIphoneInfo(ipa, main.info)
+        : { info: main.info, warnings: iphoneDeviceWarnings(main.info) };
+    main.info = prepared.info;
     const metadata = readBundleInfo(main.info, "ios");
     const bundles = new Map([[app, main]]);
     const ids = new Set([main.id]);
@@ -101,7 +106,10 @@ export async function signingBundles(files: Map<string, FileEntry>, app: string,
         owner.children.push(bundle);
     }
     const frameworks = bundles.size - ids.size;
-    const warnings = metadata.minimumOS ? [] : ["The app does not declare a minimum iOS version."];
+    const warnings = [
+        ...prepared.warnings,
+        ...(metadata.minimumOS ? [] : ["The app does not declare a minimum iOS version."])
+    ];
     const report = { ...metadata, architecture: "arm64" as const, extensions: ids.size - 1, frameworks, warnings };
     return { main, ids: [...ids], report };
 }

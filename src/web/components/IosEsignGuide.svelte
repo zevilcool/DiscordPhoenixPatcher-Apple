@@ -18,7 +18,7 @@
     <ol>
         <li>
             Tap <strong>Download and patch IPA</strong>, wait, then tap <strong>Save Phoenix IPA</strong>. Save
-            <strong>Discord-Phoenix-{iosSource.version}.ipa</strong> to Files → Downloads.
+            <strong>{iosSource.outputFilename}</strong> to Files → Downloads.
         </li>
         <li>
             In ESign, open <strong>File → ⋯ → Import</strong>. Select your .p12 and .mobileprovision files. If they are
@@ -45,6 +45,19 @@
             method, then open Discord Phoenix.
         </li>
     </ol>
+    <aside aria-labelledby="ios-thinning-error-title">
+        <h4 id="ios-thinning-error-title">SideInstaller says DeviceNotSupportedByThinning?</h4>
+        <p>
+            Older downloads kept an iPad-only supported-device list. Delete the old IPA from Files and your signer’s
+            imported app library, download the new <strong>{iosSource.outputFilename}</strong> above, then sign and install
+            that new file. An already signed copy must be signed again after its metadata changes.
+        </p>
+        <p>
+            This corrects the known device-list rejection. It does not establish full iPhone compatibility or restore
+            thinned assets. If installation or launch still fails, keep the exact error for testing; use an iPhone or
+            universal source IPA when available.
+        </p>
+    </aside>
     <aside aria-labelledby="esign-profile-error-title">
         <h4 id="esign-profile-error-title">Previously saw the registered-devices profile error?</h4>
         <p class="error-example">Choose a development or ad hoc profile that lists registered devices.</p>

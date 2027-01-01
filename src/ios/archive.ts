@@ -11,7 +11,8 @@ import { readBundleInfo, supportsVersion } from "../apple/bundle.ts";
 import { headerLimit, readArchitectures, readThinCode } from "../apple/executable.ts";
 import { patchPhoenixHost } from "../native/host.ts";
 import { type Bytes, streamBytes } from "../shared/binary.ts";
-import { type Entry, compressFile, pack, storeFile } from "../shared/zip.ts";
+import { type Entry, compressFile, pack, storeBytes, storeFile } from "../shared/zip.ts";
+import { iphoneDeviceWarnings, prepareIphoneInfo } from "./compatibility.ts";
 import { patchIosStartup } from "./startup.ts";
 
 const MiB = 1024 * 1024;
@@ -82,12 +83,23 @@ async function executableHeader(entry: FileEntry, signal?: AbortSignal) {
     return header;
 }
 
-async function readApp(files: Map<string, FileEntry>, root: string, osVersion?: string, signal?: AbortSignal) {
+async function readApp(
+    file: Blob,
+    files: Map<string, FileEntry>,
+    root: string,
+    osVersion?: string,
+    signal?: AbortSignal,
+    prepare = false
+) {
     const plist = files.get(root + "Info.plist");
     if (!plist || !plist.uncompressedSize || plist.uncompressedSize > MiB) {
         throw new Error("The app needs an Info.plist of at most 1 MiB.");
     }
-    const info = readBundleInfo(new Uint8Array(await plist.arrayBuffer({ signal })), "ios");
+    const original = new Uint8Array(await plist.arrayBuffer({ signal }));
+    const prepared = prepare
+        ? await prepareIphoneInfo(file, original)
+        : { info: original, warnings: iphoneDeviceWarnings(original) };
+    const info = readBundleInfo(prepared.info, "ios");
     const compatible = !osVersion || supportsVersion(osVersion, info.minimumOS ?? "0");
     const executable = files.get(root + info.executable);
     if (!executable) throw new Error("The executable named in Info.plist is missing.");
@@ -102,7 +114,7 @@ async function readApp(files: Map<string, FileEntry>, root: string, osVersion?: 
     const nested = [...files.keys()].map(name => name.slice(root.length));
     const frameworks = nested.filter(name => /^Frameworks\/[^/]+\.framework\/Info\.plist$/.test(name)).length;
     const extensions = nested.filter(name => /^PlugIns\/[^/]+\.appex\/Info\.plist$/.test(name)).length;
-    const warnings: string[] = [];
+    const warnings: string[] = [...prepared.warnings];
     if (!files.get(root + "embedded.mobileprovision")?.uncompressedSize)
         warnings.push("The app has no embedded provisioning profile. Use a development export.");
     if (!files.get(root + "_CodeSignature/CodeResources")?.uncompressedSize)
@@ -110,11 +122,11 @@ async function readApp(files: Map<string, FileEntry>, root: string, osVersion?: 
     if (!info.minimumOS) warnings.push("The app does not declare a minimum iOS version.");
     if (!compatible) warnings.push(`This build requires iOS ${info.minimumOS} or later.`);
     const report = { ...info, architecture, frameworks, extensions, warnings };
-    return { report, executable };
+    return { report, executable, plist, info: prepared.info, changedInfo: prepared.info !== original };
 }
 
 export async function inspectIpa(file: Blob, osVersion?: string, signal?: AbortSignal) {
-    return withIpa(file, async (files, root) => (await readApp(files, root, osVersion, signal)).report, signal);
+    return withIpa(file, async (files, root) => (await readApp(file, files, root, osVersion, signal)).report, signal);
 }
 
 export type IpaReport = Awaited<ReturnType<typeof inspectIpa>>;
@@ -191,12 +203,22 @@ export async function patchIpa(file: Blob, osVersion?: string, signal?: AbortSig
     return withIpa(
         file,
         async (files, root, allEntries) => {
-            const { report, executable } = await readApp(files, root, osVersion, signal);
+            const { report, executable, plist, info, changedInfo } = await readApp(
+                file,
+                files,
+                root,
+                osVersion,
+                signal,
+                true
+            );
             const { target, startup, framework } = ipaPatchTargets(files, root, executable);
             let offsets: number[] = [];
             const entries: Entry[] = [];
             for (const [i, entry] of allEntries.entries()) {
-                if (entry.filename === target.filename || entry.filename === startup?.filename) {
+                if (entry === plist && changedInfo) {
+                    status?.("Preparing the verified source’s iPhone device metadata…");
+                    entries.push(storeBytes(entry.filename, info, entry.unixMode ?? 0o100644));
+                } else if (entry.filename === target.filename || entry.filename === startup?.filename) {
                     if (entry.directory) throw new Error("Expected an IPA executable file.");
                     status?.(entry === target ? "Patching the Phoenix access gate…" : "Patching iPhone startup…");
                     const bytes = await entryBytes(entry, signal);

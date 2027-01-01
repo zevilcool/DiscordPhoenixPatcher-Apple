@@ -170,7 +170,7 @@ export async function signIpa(
         const profiles = await loadProfiles(options.profiles, identity);
         return await withIpa(ipa, async (files, root) => {
             status("Checking the app and extensions…");
-            const { main, ids, report } = await signingBundles(files, root, version);
+            const { main, ids, report } = await signingBundles(files, root, version, ipa);
             const selected = selectProfiles(profiles, ids, options.device);
             const patches = new Map<FileEntry, (bytes: Bytes) => void>();
             if (patch) {

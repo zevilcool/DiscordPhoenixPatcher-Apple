@@ -88,6 +88,10 @@
         > below to sign and install it. The Safari signer also accepts your valid .p12 and development, ad hoc or enterprise
         profiles. Both methods are explained in the pinned guide.
     </p>
+    <p class="requirement">
+        <strong>iPhone test build.</strong> The provider supplies a thinned iPad IPA. This download corrects its device list
+        before signing; it does not restore assets removed by thinning. iPhone installation and launch are still unverified.
+    </p>
     <button type="button" onclick={build} disabled={!!status}
         >{download ? "Prepare another IPA" : "Download and patch IPA"}</button
     >
@@ -99,7 +103,7 @@
     {#if error}<p role="alert">{error}</p>{/if}
     {#if download}
         <section class="result" aria-label="Your patched iPhone app">
-            <strong>Your patched IPA is ready</strong>
+            <strong>Your iPhone test IPA is ready</strong>
             <a class="primary" href={download.url} download={download.file.name}>Save Phoenix IPA</a>
             {#if download.share}<button class="secondary" type="button" onclick={share}>Share IPA</button>{/if}
             <small>{download.file.name} · {(download.file.size / 1_000_000).toFixed(1)} MB</small>
@@ -118,9 +122,9 @@
             > before patching.
         </p>
         <p>
-            The patch changes the Phoenix access gate and the startup choice used by sideloaded copies. It does not
-            decrypt apps or include the experimental Vencord port. Signing, installation and launch still need a
-            physical iPhone check.
+            The patch changes the Phoenix access gate, sideload startup and the supported-device list of this exact
+            checksum-verified source. It preserves the existing device families, required capabilities and minimum iOS
+            version. It does not decrypt apps or include the experimental Vencord port.
         </p>
         <code>{iosSource.sha256}</code>
     </DetailsCard>
