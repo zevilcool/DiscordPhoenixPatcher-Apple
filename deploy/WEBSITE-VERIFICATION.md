@@ -59,3 +59,29 @@ The pinned ESign guide covers signing inside ESign and using the same valid
 signing files in Safari. The tester’s named certificate and profile were not
 provided, so their validity and app permission coverage have not been checked.
 Physical iPhone signing, installation and launch remain unverified.
+
+## Discord extension and framework metadata
+
+The January 1, 2027 fix addresses `Invalid XPC! bundle type` for
+`com.hammerandchisel.discord.LockscreenWidget`. Discord 358.0 omits
+`CFBundlePackageType` in LockscreenWidget, NotificationService and
+PhoenixFatClient.framework. The signer now accepts those omissions in its
+supported iOS bundle layouts. Extensions without a package type must have
+an `NSExtension` dictionary with a valid `NSExtensionPointIdentifier`.
+Explicit conflicting types and missing main-app types remain rejected.
+Info.plist bytes are preserved.
+
+Bundle traversal passed against the real source, browser-patched and
+automatic-patched IPAs: each contains four extensions and eight frameworks.
+The automatic IPA's 13 bundled code files also had the expected ARM64
+executable or dynamic-library headers. These checks do not sign the real
+IPA with the tester's credentials.
+
+All 43 regression tests and 19 signing integration checks passed. The new
+integration fixture signed six nested executables, including widget and
+notification extensions and a framework without package types. Independent
+verification checked ten code pages, 34 resource seals and every CMS
+signature; the original Info.plist bytes were preserved. Production signing
+WASM and trust assets remained unchanged. Type checking reported no errors
+or warnings and the two existing generated-binding hints.
+Both the production website build and GitHub Pages build passed.

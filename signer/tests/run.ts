@@ -284,18 +284,46 @@ try {
         "modern",
         "phoenix",
         "compressed",
+        "inferred-bundles",
         "enterprise",
         "enterprise-no-udid"
     ]) {
         const enterprise = variant.startsWith("enterprise");
-        const identity = enterprise ? "dist" : ["modern", "phoenix", "compressed"].includes(variant) ? "dev" : variant;
+        const identity = enterprise
+            ? "dist"
+            : ["modern", "phoenix", "compressed", "inferred-bundles"].includes(variant)
+              ? "dev"
+              : variant;
         const profileName = enterprise
             ? "enterprise"
-            : ["legacy", "unicode", "empty", "phoenix", "compressed"].includes(variant)
+            : ["legacy", "unicode", "empty", "phoenix", "compressed", "inferred-bundles"].includes(variant)
               ? "dev"
               : variant;
         const patch = variant === "phoenix";
-        const input = await archive(patch, variant === "compressed");
+        const changes: Record<string, Uint8Array> = {};
+        if (variant === "inferred-bundles") {
+            const { CFBundlePackageType, ...info } = metadata;
+            for (const [name, point] of [
+                ["LockscreenWidget", "com.apple.widgetkit-extension"],
+                ["NotificationService", "com.apple.usernotifications.service"]
+            ]) {
+                const extension = root + `PlugIns/${name}.appex/`;
+                changes[extension + "Info.plist"] = buildBinary({
+                    ...info,
+                    CFBundleIdentifier: metadata.CFBundleIdentifier + "." + name,
+                    CFBundleExecutable: name,
+                    NSExtension: { NSExtensionPointIdentifier: point }
+                });
+                changes[extension + name] = executable();
+                changes[extension + "resource.dat"] = utf8.encode(name + " resource");
+            }
+            changes[root + "PlugIns/Share.appex/Frameworks/Sample.framework/Info.plist"] = buildBinary({
+                ...info,
+                CFBundleIdentifier: "org.example.Sample",
+                CFBundleExecutable: "Sample"
+            });
+        }
+        const input = await archive(patch, variant === "compressed", changes);
         const options = {
             certificate: file(identity + ".p12"),
             password: variant === "empty" ? "" : variant === "unicode" ? "sîgn 🐥" : "demo",
@@ -308,7 +336,16 @@ try {
         assert.equal(result.signature.enterprise, enterprise);
         assert.equal(result.signature.deviceChecked, !enterprise);
         assert.ok(result.signature.expires > Date.now());
-        const verified = await verifyIpa(result.blob, temporary, rootCA.pem, 4);
+        const expectedExecutables = variant === "inferred-bundles" ? 6 : 4;
+        assert.equal(result.report.extensions, variant === "inferred-bundles" ? 3 : 1);
+        const verified = await verifyIpa(result.blob, temporary, rootCA.pem, expectedExecutables);
+        if (variant === "inferred-bundles") {
+            const entries = await readZip(result.blob);
+            for (const [name, bytes] of Object.entries(changes).filter(([name]) => name.endsWith("/Info.plist"))) {
+                const entry = entries.find(entry => entry.name === name)!;
+                assert.deepEqual(new Uint8Array(await unpack(entry)), bytes);
+            }
+        }
         writeFileSync(join(temporary, variant + ".ipa"), Buffer.from(await result.blob.arrayBuffer()));
         if (variant === "compressed") {
             const original = (await readZip(input)).find(entry => entry.name === root + "Assets/catalog.dat")!;
@@ -323,7 +360,7 @@ try {
             assert.throws(() => patchExecutable(bytes));
         }
         check(
-            `${variant} signs four nested executables with ${verified.pages} valid pages and ${verified.seals} resource seals`
+            `${variant} signs ${expectedExecutables} nested executables with ${verified.pages} valid pages and ${verified.seals} resource seals`
         );
     }
     for (const [input, options, reason] of [

@@ -37,8 +37,12 @@ export function bundleCode(info: Record<string, PlistValue>, platform: ApplePlat
         throw new Error("Invalid executable name in Info.plist.");
     }
     const id = bundleId(info);
-    if (info.CFBundlePackageType !== type)
+    const packageType = info.CFBundlePackageType;
+    if (packageType === undefined && platform === "ios" && type !== "APPL") {
+        if (type === "XPC!") field(dictionary(info.NSExtension), "NSExtensionPointIdentifier");
+    } else if (packageType !== type) {
         throw new Error(type === "APPL" ? "Expected an app bundle." : `Invalid ${type} bundle type for ${id}.`);
+    }
     const platforms = info.CFBundleSupportedPlatforms;
     const expected = platform === "ios" ? "iPhoneOS" : "MacOSX";
     if (platforms !== undefined && (!Array.isArray(platforms) || !platforms.includes(expected))) {

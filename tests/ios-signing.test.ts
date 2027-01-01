@@ -293,6 +293,104 @@ test("discovers extensions, nested frameworks and dynamic libraries while replac
     assert.deepEqual(report.warnings, []);
 });
 
+test("discovers Discord-style widget and notification extensions without an explicit package type", async () => {
+    const { CFBundlePackageType, ...info } = metadata;
+    const files = nestedFiles();
+    const extensions = [
+        ["LockscreenWidget", "com.apple.widgetkit-extension"],
+        ["NotificationService", "com.apple.usernotifications.service"]
+    ];
+    for (const [name, point] of extensions) {
+        const extension = root + `PlugIns/${name}.appex/`;
+        files[extension + "Info.plist"] = buildBinary({
+            ...info,
+            CFBundleIdentifier: metadata.CFBundleIdentifier + "." + name,
+            CFBundleExecutable: name,
+            NSExtension: { NSExtensionPointIdentifier: point }
+        });
+        files[extension + name] = executable();
+    }
+    const { main, ids, report } = await bundles(files);
+    assert.equal(report.extensions, 3);
+    assert.equal(report.frameworks, 1);
+    for (const [name] of extensions) {
+        const id = metadata.CFBundleIdentifier + "." + name;
+        const extension = main.children.find(bundle => bundle.id === id)!;
+        assert.ok(ids.includes(id));
+        assert.equal(extension.framework, false);
+        assert.equal(extension.executable.filename, extension.root + name);
+        assert.deepEqual(extension.info, files[extension.root + "Info.plist"]);
+        assert.equal((parse(extension.info) as Record<string, PlistValue>).CFBundlePackageType, undefined);
+    }
+});
+
+test("discovers Phoenix-style frameworks without an explicit package type", async () => {
+    const { CFBundlePackageType, ...info } = metadata;
+    const path = root + "PlugIns/Share.appex/Frameworks/Sample.framework/Info.plist";
+    const bytes = buildBinary({ ...info, CFBundleIdentifier: "org.example.Sample", CFBundleExecutable: "Sample" });
+    const { main, ids, report } = await bundles({ ...nestedFiles(), [path]: bytes });
+    const framework = main.children[0].children[0];
+    assert.equal(framework.framework, true);
+    assert.equal(framework.id, "org.example.Sample");
+    assert.equal(framework.executable.filename, framework.root + "Sample");
+    assert.deepEqual(framework.info, bytes);
+    assert.equal(ids.length, 2);
+    assert.equal(report.frameworks, 1);
+});
+
+test("requires extension metadata to infer a missing package type and rejects conflicting types", async () => {
+    const path = root + "PlugIns/Share.appex/Info.plist";
+    const { CFBundlePackageType, ...info } = metadata;
+    const extension = {
+        ...info,
+        CFBundleIdentifier: metadata.CFBundleIdentifier + ".Share",
+        CFBundleExecutable: "Share"
+    };
+    const invalidExtensions: (PlistValue | undefined)[] = [
+        undefined,
+        "com.apple.share-services",
+        [],
+        new Date(0),
+        new Uint8Array([1]),
+        {},
+        { NSExtensionPointIdentifier: "" },
+        { NSExtensionPointIdentifier: "   " },
+        { NSExtensionPointIdentifier: 1 },
+        { NSExtensionPointIdentifier: "com.apple.share-services\n" }
+    ];
+    for (const NSExtension of invalidExtensions) {
+        const properties = NSExtension === undefined ? extension : { ...extension, NSExtension };
+        await assert.rejects(
+            bundles({ ...nestedFiles(), [path]: buildBinary(properties) }),
+            /property list dictionary|NSExtensionPointIdentifier/
+        );
+    }
+    for (const packageType of ["APPL", "FMWK", "BNDL", "", 1, []]) {
+        await assert.rejects(
+            bundles({
+                ...nestedFiles(),
+                [path]: buildBinary({
+                    ...extension,
+                    CFBundlePackageType: packageType,
+                    NSExtension: { NSExtensionPointIdentifier: "com.apple.share-services" }
+                })
+            }),
+            /Invalid XPC! bundle type/
+        );
+    }
+    await assert.rejects(
+        bundles({ ...nestedFiles(), [root + "Info.plist"]: buildBinary(info) }),
+        /Expected an app bundle/
+    );
+    const framework = root + "PlugIns/Share.appex/Frameworks/Sample.framework/Info.plist";
+    for (const packageType of ["APPL", "XPC!", "", 1]) {
+        await assert.rejects(
+            bundles({ ...nestedFiles(), [framework]: buildBinary({ ...info, CFBundlePackageType: packageType }) }),
+            /Invalid FMWK bundle type/
+        );
+    }
+});
+
 test("rejects unsupported nested code, conflicting paths, extension IDs and incompatible OS versions", async () => {
     for (const name of [
         "Watch/Watch.app/Info.plist",
