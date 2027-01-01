@@ -1,1 +1,0 @@
-import{r as e}from"./architecture.DWvbXX9a.js";var t=document.querySelector(`.platform-picker`),n=t?.querySelector(`input:checked`),r=location.hash.slice(1)||e(navigator),i=document.getElementById(r);n?.defaultChecked&&i instanceof HTMLInputElement&&t?.contains(i)&&(i.checked=!0);
