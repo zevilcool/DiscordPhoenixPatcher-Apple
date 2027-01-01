@@ -92,7 +92,27 @@ This source requires **iOS 18.0 or later**. It comes from dl.redeem.saarland, a 
 
     3dc2d33a680757bc30d83033e97cc63b828155b755d892bf9a209b7e441a2cf8
 
-To install the finished IPA:
+#### Free signing without a computer
+
+Check **Settings → General → About → iOS Version** first. [SideInstaller’s documented free setup](https://sideinstaller.net/install.html) needs **iOS or iPadOS 27 or newer**, Wi-Fi and a free Apple account for first-time installation entirely on the phone. No paid signing membership is needed. The website shows this tutorial expanded on the iOS tab.
+
+1. In Safari, choose **Download and patch IPA**, then **Save Phoenix IPA**. Save the result in Files → Downloads.
+2. Get the free **a-Shell mini** and **WireGuard** apps using the links in the official setup guide. Import its Loopback configuration in WireGuard and turn it on.
+3. Run the guide’s current siboot command in a-Shell mini. Allow local network access, select SideInstaller, then choose **Install → Start pairing**.
+4. Keep its pairing Picture in Picture open. In **Settings → Privacy & Security → Developer Mode**, enable Developer Mode if needed, then choose **Pair with siboot** and complete the pairing prompts.
+5. Return to a-Shell and complete its Apple account sign-in and verification. Trust your account under **Settings → General → VPN & Device Management** if prompted.
+6. Open SideInstaller, sign in and choose **Install SideStore**, keeping Wi-Fi and Loopback on.
+7. In the configured SideStore app, open **My Apps → +**, select the saved Phoenix IPA and wait for it to sign and install.
+
+Refresh SideStore and Phoenix before their **7-day expiry**, with Wi-Fi and the local VPN configured for your SideStore version connected. Free accounts allow three active sideloaded apps, including the signing tools, and have an App ID limit. Follow [SideStore’s setup instructions](https://docs.sidestore.io/docs/installation/install) and [FAQ](https://docs.sidestore.io/docs/faq) for setup and account limits.
+
+On **iOS 18–26**, this first-time phone setup does not apply. An already configured SideStore can import and sign the saved IPA on the phone. Otherwise, standard SideStore setup needs a computer once. These instructions follow the projects’ documentation; installing and launching this Phoenix build through them has not been verified on a physical iPhone. Enter Apple credentials only in the official tools you chose to trust; this patcher does not request them.
+
+If your developer team already supplies a valid identity and matching profiles, use the local Safari signer described below. Select the IPA saved by the automatic patcher, turn off **Remove account restriction** because it is already patched, and turn on **Sign on this device**. Local signing still requires a supported distribution service or managed installer to install the result.
+
+#### Use a free Apple account with a computer
+
+To install with Sideloadly:
 
 1. Open [Sideloadly](https://sideloadly.io/) on your Mac or Windows PC. Follow its Windows iTunes and iCloud setup if needed.
 2. Connect and unlock your iPhone, tap **Trust**, and select it in Sideloadly.
@@ -102,7 +122,7 @@ To install the finished IPA:
 
 A free Apple account needs an app refresh within 7 days. Enable Sideloadly’s automatic refresh and keep the computer available, or refresh manually with the same Apple account and Bundle ID. Existing AltStore Classic users can instead save the IPA to Files and select it under **My Apps → +**, with AltServer reachable. The page links to their setup guides and explains extension limits and passkey errors.
 
-No Xcode or separate certificate files are needed for that signing route. This project does not provide a phone-only signing service or a TestFlight invitation. Signing and launch still need a physical iPhone check; successful browser patching alone does not establish device compatibility.
+No Xcode or separate certificate files are needed for the Sideloadly route. This project does not provide signing memberships, certificates or a TestFlight invitation. Signing and launch still need a physical iPhone check; successful browser patching alone does not establish device compatibility.
 
 #### Advanced: use your own IPA
 
