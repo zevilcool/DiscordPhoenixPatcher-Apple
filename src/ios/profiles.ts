@@ -19,6 +19,7 @@ export interface Profile {
     pattern: string;
     allowed: Entitlements;
     devices: Set<string>;
+    enterprise: boolean;
     expires: number;
 }
 
@@ -44,14 +45,21 @@ export function readProfile(
     }
     if (now < created.getTime()) throw new Error("This profile is not yet valid. Check the date on your device.");
     if (now >= expires.getTime()) throw new Error("This profile has expired. Choose a current profile.");
-    if (
-        profile.ProvisionsAllDevices ||
-        !Array.isArray(profile.ProvisionedDevices) ||
-        !profile.ProvisionedDevices.length
-    ) {
-        throw new Error("Choose a development or ad hoc profile that lists registered devices.");
+    if (profile.ProvisionsAllDevices !== undefined && typeof profile.ProvisionsAllDevices !== "boolean") {
+        throw new Error("The provisioning profile has an invalid ProvisionsAllDevices value.");
     }
-    const devices = new Set(strings(profile.ProvisionedDevices, "device list").map(id => id.toLowerCase()));
+    const enterprise = profile.ProvisionsAllDevices === true;
+    if (enterprise && identity.development) {
+        throw new Error("An enterprise profile requires an Apple Distribution signing identity.");
+    }
+    if (!enterprise && (!Array.isArray(profile.ProvisionedDevices) || !profile.ProvisionedDevices.length)) {
+        throw new Error(
+            "Choose a development or ad hoc profile that lists registered devices, or an enterprise profile with ProvisionsAllDevices enabled. App Store profiles cannot install an IPA directly."
+        );
+    }
+    const devices = new Set(
+        enterprise ? [] : strings(profile.ProvisionedDevices, "device list").map(id => id.toLowerCase())
+    );
     const team = identity.team;
     if (
         !strings(profile.TeamIdentifier, "team").includes(team) ||
@@ -74,7 +82,7 @@ export function readProfile(
     }
     if (allowed["get-task-allow"] !== identity.development) {
         throw new Error(
-            "Use a development profile with Apple Development or an ad hoc profile with Apple Distribution."
+            "Use a development profile with Apple Development, or an ad hoc or enterprise profile with Apple Distribution."
         );
     }
     const appId = allowed["application-identifier"];
@@ -83,7 +91,16 @@ export function readProfile(
     if (!match || !strings(profile.ApplicationIdentifierPrefix, "App ID prefix").includes(match[1])) {
         throw new Error("Invalid application identifier in the profile.");
     }
-    return { bytes, prefix: match[1], team, pattern: match[2], allowed, devices, expires: expires.getTime() };
+    return {
+        bytes,
+        prefix: match[1],
+        team,
+        pattern: match[2],
+        allowed,
+        devices,
+        enterprise,
+        expires: expires.getTime()
+    };
 }
 
 function matches(pattern: string, value: string) {
@@ -98,6 +115,7 @@ function matches(pattern: string, value: string) {
 export function selectProfiles(profiles: Profile[], ids: string[], device = "") {
     const selected = new Map<string, Profile>();
     let common: Set<string> | undefined;
+    const requestedDevice = device.trim().toLowerCase();
     for (const id of ids) {
         const candidates = profiles
             .filter(p => matches(p.pattern, id))
@@ -105,12 +123,15 @@ export function selectProfiles(profiles: Profile[], ids: string[], device = "") 
         const profile = candidates[0];
         if (!profile) throw new Error(`Add a provisioning profile covering ${id}.`);
         if (candidates[1]?.pattern === profile.pattern) throw new Error(`Choose only one profile for ${id}.`);
-        if (device && !profile.devices.has(device.toLowerCase())) {
-            throw new Error(`The entered device UDID is not registered in the profile for ${id}.`);
+        if (!profile.enterprise) {
+            if (requestedDevice && !profile.devices.has(requestedDevice)) {
+                throw new Error(`The entered device UDID is not registered in the profile for ${id}.`);
+            }
+            if (!common) common = new Set(profile.devices);
+            else for (const udid of common) if (!profile.devices.has(udid)) common.delete(udid);
+            if (!common.size)
+                throw new Error("The app and extension profiles must include a common registered device.");
         }
-        if (!common) common = new Set(profile.devices);
-        else for (const udid of common) if (!profile.devices.has(udid)) common.delete(udid);
-        if (!common.size) throw new Error("The app and extension profiles must include a common registered device.");
         selected.set(id, profile);
     }
     return selected;

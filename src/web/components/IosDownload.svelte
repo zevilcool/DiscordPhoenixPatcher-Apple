@@ -191,7 +191,10 @@
                 Provisioning profiles (.mobileprovision)
                 <input type="file" multiple bind:files={profiles} onchange={reset} disabled={!!status} required />
             </label>
-            <small>Select profiles for the app and all its extensions together. Each must include your iPhone.</small>
+            <small>
+                Select profiles for the app and all its extensions together. Development and ad hoc profiles must
+                include your iPhone; enterprise profiles can cover all devices.
+            </small>
             <label>
                 Device UDID (optional)
                 <input
@@ -205,11 +208,17 @@
                     disabled={!!status}
                 />
             </label>
-            <small>Safari can’t read your UDID. Leave it blank to skip checking this specific iPhone.</small>
+            <small>
+                Safari can’t read your UDID. Leave it blank to skip this check. Enterprise profiles do not need a
+                registered-device UDID.
+            </small>
         {:else if sign}
             <small role="alert">Open this page over HTTPS before choosing your signing files.</small>
         {:else}
-            <small>Sign in Safari with your own .p12 and provisioning profiles. No computer needed for signing.</small>
+            <small>
+                Sign locally in Safari with your own .p12 and development, ad hoc or enterprise profiles. ESign users
+                can use the same valid signing files here, or follow the pinned ESign installation guide.
+            </small>
         {/if}
     </section>
     {#if status}
@@ -266,11 +275,23 @@
                 <dd>{report.extensions}</dd>
                 {#if signature}
                     <dt>Signing</dt>
-                    <dd>{signature.development ? "Development" : "Ad hoc"}</dd>
+                    <dd>
+                        {signature.development
+                            ? "Development"
+                            : signature.enterprise
+                              ? "Enterprise (in-house)"
+                              : "Ad hoc"}
+                    </dd>
                     <dt>Earliest expiry</dt>
                     <dd>{new Date(signature.expires).toLocaleDateString()}</dd>
                     <dt>Device UDID</dt>
-                    <dd>{signature.deviceChecked ? "In every profile" : "Not checked"}</dd>
+                    <dd>
+                        {signature.enterprise
+                            ? "Not required for enterprise profiles"
+                            : signature.deviceChecked
+                              ? "In every device-restricted profile"
+                              : "Not checked"}
+                    </dd>
                 {/if}
             </dl>
             {#if signature}
@@ -288,13 +309,14 @@
     {/if}
     <DetailsCard title="Signing and installation">
         <p>
-            Sign only an unencrypted ARM64 build you’re authorized to test. Your team’s development or ad hoc profiles
-            must cover the original bundle IDs and app capabilities.
+            Sign only an unencrypted ARM64 build you’re authorized to test. Your team’s development, ad hoc or
+            enterprise profiles must cover the original bundle IDs and app capabilities. Enterprise profiles require an
+            Apple Distribution identity and ProvisionsAllDevices enabled.
         </p>
         <p>
             Saving an IPA in Safari doesn’t install it. To install without a computer, use your team’s supported
-            distribution service or managed device installer. Share only with trusted recipients. The IPA contains
-            profiles with registered device IDs.
+            distribution service or managed device installer. Share only with trusted recipients. Development and ad hoc
+            profiles can contain registered device IDs.
         </p>
         <p>On a Mac, you can also use Xcode or Apple Configurator. Enable Developer Mode if iOS asks for it.</p>
         <a href="https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices"

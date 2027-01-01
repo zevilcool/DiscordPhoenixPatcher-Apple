@@ -197,6 +197,7 @@ export function profile(
     options: {
         bundle?: string;
         distribution?: boolean;
+        enterprise?: boolean;
         changes?: Record<string, PlistValue>;
         inner?: Record<string, PlistValue>;
         omitDer?: boolean;
@@ -225,6 +226,10 @@ export function profile(
         },
         ...options.changes
     };
+    if (options.enterprise) {
+        delete data.ProvisionedDevices;
+        data.ProvisionsAllDevices = true;
+    }
     if (!options.omitDer) {
         const inner = {
             ...data,

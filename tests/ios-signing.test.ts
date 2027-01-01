@@ -43,15 +43,16 @@ function profileContent(changes: Record<string, PlistValue> = {}) {
     };
 }
 
-function profile(changes: Record<string, PlistValue> = {}) {
+function profile(changes: Record<string, PlistValue> = {}, signer = identity) {
     const bytes = new Uint8Array(buildBinary(profileContent(changes)));
-    return readProfile(bytes, bytes, identity, now);
+    return readProfile(bytes, bytes, signer, now);
 }
 
 test("checks profile identity, platform, dates, devices and certificate membership", () => {
     const valid = profile();
     assert.equal(valid.pattern, "org.example.*");
     assert.equal(valid.team, identity.team);
+    assert.equal(valid.enterprise, false);
     assert.deepEqual([...valid.devices], ["device", "second"]);
     const cases: [Record<string, PlistValue>, RegExp][] = [
         [{ Platform: ["OSX"] }, /iOS profile/],
@@ -60,7 +61,9 @@ test("checks profile identity, platform, dates, devices and certificate membersh
         [{ ExpirationDate: new Date(0) }, /invalid dates/],
         [{ ProvisionedDevices: [] }, /registered devices/],
         [{ ProvisionedDevices: [""] }, /device list/],
-        [{ ProvisionsAllDevices: true }, /registered devices/],
+        [{ ProvisionsAllDevices: true }, /Distribution signing identity/],
+        [{ ProvisionsAllDevices: "true" }, /invalid ProvisionsAllDevices/],
+        [{ ProvisionsAllDevices: 1 }, /invalid ProvisionsAllDevices/],
         [{ TeamIdentifier: ["OTHER"] }, /different Apple teams/],
         [{ DeveloperCertificates: [new Uint8Array([1, 2, 4])] }, /selected signing certificate/],
         [{ Entitlements: { ...allowed, "get-task-allow": false } }, /development profile/],
@@ -75,6 +78,82 @@ test("checks profile identity, platform, dates, devices and certificate membersh
     const distribution = profileContent({ Entitlements: { ...allowed, "get-task-allow": false } });
     const bytes = utf8.encode(build(distribution));
     assert.equal(readProfile(bytes, bytes, { ...identity, development: false }, now).team, identity.team);
+});
+
+function enterpriseContent(changes: Record<string, PlistValue> = {}) {
+    const content: Record<string, PlistValue> = profileContent({
+        ProvisionsAllDevices: true,
+        Entitlements: { ...allowed, "get-task-allow": false, "aps-environment": "production" },
+        ...changes
+    });
+    delete content.ProvisionedDevices;
+    return content;
+}
+
+function enterpriseProfile(changes: Record<string, PlistValue> = {}) {
+    const bytes = utf8.encode(build(enterpriseContent(changes)));
+    return readProfile(bytes, bytes, { ...identity, development: false }, now);
+}
+
+test("accepts enterprise distribution without a device list while checking identity and profile permissions", () => {
+    const current = enterpriseProfile();
+    assert.equal(current.enterprise, true);
+    assert.equal(current.devices.size, 0);
+    assert.equal(current.pattern, "org.example.*");
+    assert.equal(selectProfiles([current], ["org.example.Test"], "UNLISTED").get("org.example.Test"), current);
+    assert.equal(selectProfiles([current], ["org.example.Test"]).get("org.example.Test"), current);
+    const signed = parse(signingEntitlements(current, "org.example.Test", new Uint8Array())) as Record<
+        string,
+        PlistValue
+    >;
+    assert.equal(signed["get-task-allow"], false);
+    assert.equal(signed["application-identifier"], "EXAMPLE123.org.example.Test");
+    assert.throws(() => signingEntitlements(current, "org.other.Test", new Uint8Array()), /does not cover/);
+    assert.throws(
+        () => signingEntitlements(current, "org.example.Test", utf8.encode(build({ "unknown-capability": true }))),
+        /does not authorize/
+    );
+    const cases: [Record<string, PlistValue>, RegExp][] = [
+        [{ ProvisionsAllDevices: false }, /registered devices/],
+        [{ ProvisionsAllDevices: "true" }, /invalid ProvisionsAllDevices/],
+        [{ Platform: ["OSX"] }, /iOS profile/],
+        [{ ExpirationDate: new Date(now) }, /expired/],
+        [{ TeamIdentifier: ["OTHER"] }, /different Apple teams/],
+        [{ DeveloperCertificates: [new Uint8Array([9])] }, /selected signing certificate/],
+        [{ Entitlements: { ...allowed, "get-task-allow": true } }, /Distribution/],
+        [
+            { Entitlements: { ...allowed, "get-task-allow": false, "application-identifier": "OTHER.org.example.*" } },
+            /application identifier/
+        ]
+    ];
+    for (const [changes, message] of cases) assert.throws(() => enterpriseProfile(changes), message);
+    const appStore = enterpriseContent();
+    delete appStore.ProvisionsAllDevices;
+    const bytes = utf8.encode(build(appStore));
+    assert.throws(() => readProfile(bytes, bytes, { ...identity, development: false }, now), /App Store/);
+});
+
+test("enterprise profiles preserve device limits on any device-restricted app or extension", () => {
+    const enterprise = enterpriseProfile();
+    const adHoc = (id: string, devices: string[]) =>
+        profile(
+            {
+                ProvisionedDevices: devices,
+                Entitlements: { ...allowed, "get-task-allow": false, "application-identifier": "EXAMPLE123." + id }
+            },
+            { ...identity, development: false }
+        );
+    const main = adHoc("org.example.Test", ["DEVICE"]);
+    const extension = adHoc("org.example.Test.Share", ["SECOND"]);
+    const ids = ["org.example.Test", "org.example.Test.Share"];
+    assert.doesNotThrow(() => selectProfiles([enterprise, main], ids, " device "));
+    assert.doesNotThrow(() => selectProfiles([enterprise, extension], ids, "SECOND"));
+    assert.throws(() => selectProfiles([enterprise, main], ids, "SECOND"), /not registered/);
+    assert.throws(() => selectProfiles([enterprise, extension], ids, "DEVICE"), /not registered/);
+    assert.throws(
+        () => selectProfiles([enterprise, main, extension], [ids[0], "org.example.Test.Other", ids[1]]),
+        /common registered device/
+    );
 });
 
 test("matches exact and wildcard profiles and checks every extension's device coverage", () => {

@@ -175,6 +175,7 @@ try {
     const valid = profile(temporary, "dev", dev, signing);
     const modernProfile = profile(temporary, "modern", dev, modern);
     profile(temporary, "dist", distribution, signing, { distribution: true });
+    profile(temporary, "enterprise", distribution, signing, { distribution: true, enterprise: true });
     profile(temporary, "ec", ec, signing);
     const malformed = [
         profile(temporary, "missing-der", dev, signing, { omitDer: true }),
@@ -182,6 +183,11 @@ try {
         profile(temporary, "mismatched-der", dev, signing, { inner: { TeamIdentifier: ["OTHERTEAM"] } }),
         profile(temporary, "wrong-certificate-hash", dev, signing, {
             inner: { DeveloperCertificates: [new Uint8Array(32)] }
+        }),
+        profile(temporary, "inconsistent-enterprise", distribution, signing, {
+            distribution: true,
+            enterprise: true,
+            inner: { ProvisionsAllDevices: false }
         })
     ];
     const unknown = certificate(temporary, "unknown", "Unrelated profile signer", { parent: profileCA });
@@ -268,21 +274,39 @@ try {
         profiles: [file(name + ".mobileprovision")],
         device
     });
-    for (const variant of ["dev", "dist", "ec", "legacy", "unicode", "empty", "modern", "phoenix", "compressed"]) {
-        const identity = ["modern", "phoenix", "compressed"].includes(variant) ? "dev" : variant;
-        const profileName = ["legacy", "unicode", "empty", "phoenix", "compressed"].includes(variant) ? "dev" : variant;
+    for (const variant of [
+        "dev",
+        "dist",
+        "ec",
+        "legacy",
+        "unicode",
+        "empty",
+        "modern",
+        "phoenix",
+        "compressed",
+        "enterprise",
+        "enterprise-no-udid"
+    ]) {
+        const enterprise = variant.startsWith("enterprise");
+        const identity = enterprise ? "dist" : ["modern", "phoenix", "compressed"].includes(variant) ? "dev" : variant;
+        const profileName = enterprise
+            ? "enterprise"
+            : ["legacy", "unicode", "empty", "phoenix", "compressed"].includes(variant)
+              ? "dev"
+              : variant;
         const patch = variant === "phoenix";
         const input = await archive(patch, variant === "compressed");
         const options = {
             certificate: file(identity + ".p12"),
             password: variant === "empty" ? "" : variant === "unicode" ? "sîgn 🐥" : "demo",
             profiles: [file(profileName + ".mobileprovision")],
-            device
+            device: enterprise ? (variant === "enterprise" ? "UNLISTED" : "") : device
         };
         const result = await signIpa(input, "18.2", patch, options, () => {});
         assert.equal(options.password, "");
-        assert.equal(result.signature.development, variant !== "dist");
-        assert.equal(result.signature.deviceChecked, true);
+        assert.equal(result.signature.development, variant !== "dist" && !enterprise);
+        assert.equal(result.signature.enterprise, enterprise);
+        assert.equal(result.signature.deviceChecked, !enterprise);
         assert.ok(result.signature.expires > Date.now());
         const verified = await verifyIpa(result.blob, temporary, rootCA.pem, 4);
         writeFileSync(join(temporary, variant + ".ipa"), Buffer.from(await result.blob.arrayBuffer()));

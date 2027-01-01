@@ -83,9 +83,10 @@
         )} MB before patching. Keep this tab open.
     </p>
     <p class="requirement">
-        The finished IPA needs signing for your iPhone. <strong>Free signing without a computer</strong> below covers first-time
-        setup on iOS 27 or newer. On iOS 18–26, SideStore must already be set up, or you need a computer once. Check your
-        iOS version before starting.
+        Already using ESign? Download the patched IPA here, then follow the <a href="#ios-esign-guide"
+            >pinned ESign tutorial</a
+        > below to sign and install it. The Safari signer also accepts your valid .p12 and development, ad hoc or enterprise
+        profiles. Both methods are explained in the pinned guide.
     </p>
     <button type="button" onclick={build} disabled={!!status}
         >{download ? "Prepare another IPA" : "Download and patch IPA"}</button
@@ -103,8 +104,8 @@
             {#if download.share}<button class="secondary" type="button" onclick={share}>Share IPA</button>{/if}
             <small>{download.file.name} · {(download.file.size / 1_000_000).toFixed(1)} MB</small>
             <p>
-                Save the file, then follow the free signing and installation guides below for your iOS version. This
-                download is not signed for your device yet.
+                Save the file, then import it into ESign using the pinned guide below, or choose another signing method.
+                This download is not signed for your device yet.
             </p>
         </section>
     {/if}

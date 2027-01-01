@@ -1,9 +1,11 @@
 <script lang="ts">
     import { iosSource } from "../../ios/provider.ts";
     import DetailsCard from "./DetailsCard.svelte";
+    import IosEsignGuide from "./IosEsignGuide.svelte";
 </script>
 
-<DetailsCard title="Free signing without a computer" description="First-time setup: iOS 27 or newer" open>
+<IosEsignGuide />
+<DetailsCard title="Free signing without a computer" description="First-time setup: iOS 27 or newer">
     <p>
         <strong>Check Settings → General → About → iOS Version first.</strong> This method needs iOS or iPadOS 27 or newer,
         Wi-Fi and a free Apple account. SideInstaller documents this setup without a computer or paid signing membership.
@@ -86,9 +88,10 @@
 <DetailsCard title="Already have signing files? Sign locally in Safari" description="Your own certificate and profiles">
     <p>
         You need a valid Apple Development or Apple Distribution identity (.p12 or .pfx), its password if set, and
-        development or ad hoc provisioning profiles (.mobileprovision). Your developer team must provide profiles for
-        the app’s original bundle ID and every extension, with the required capabilities and your registered iPhone.
-        This website does not create those files or register your device.
+        development, ad hoc or enterprise provisioning profiles (.mobileprovision). Your developer team must provide
+        profiles covering the app’s original bundle ID and every extension, with the required capabilities. Development
+        and ad hoc profiles must list your iPhone; enterprise profiles use ProvisionsAllDevices instead. This website
+        does not create signing credentials or register devices.
     </p>
     <ol>
         <li>Save the finished Phoenix IPA to Files using the download button above.</li>

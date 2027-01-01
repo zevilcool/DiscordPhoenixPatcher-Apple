@@ -92,9 +92,29 @@ This source requires **iOS 18.0 or later**. It comes from dl.redeem.saarland, a 
 
     3dc2d33a680757bc30d83033e97cc63b828155b755d892bf9a209b7e441a2cf8
 
-#### Free signing without a computer
+#### Pinned: sign and install with ESign
 
-Check **Settings → General → About → iOS Version** first. [SideInstaller’s documented free setup](https://sideinstaller.net/install.html) needs **iOS or iPadOS 27 or newer**, Wi-Fi and a free Apple account for first-time installation entirely on the phone. No paid signing membership is needed. The website shows this tutorial expanded on the iOS tab.
+The first signing guide on the iOS page is always visible for testers who already use ESign. Download and patch the IPA here, then sign it in ESign. Leave the website’s advanced **Sign on this device** option off for that route. You can also use the same valid signing files with the Safari signer, including enterprise profiles that declare `ProvisionsAllDevices: true`.
+
+You need ESign already installed, a valid .p12 signing identity, its password and a matching .mobileprovision profile you are authorized to use. ESign is free; it does not create those credentials for you.
+
+1. Tap **Download and patch IPA → Save Phoenix IPA** and save the finished file to Files → Downloads.
+2. In **ESign → File → ⋯ → Import**, import your .p12 and .mobileprovision files. Extract their ZIP first if needed.
+3. Tap the .p12 → **Import Certificate Management**, then enter its password. Import the profile into certificate management too. Labels can vary by ESign version.
+4. Import **Discord-Phoenix-358.0.ipa**, tap it and choose **Import App Library**.
+5. In **Apps → Unsigned**, tap Phoenix → **Signature** and select your valid certificate and matching profile.
+6. Enable **Install after signed**, tap **Signature**, wait and accept iOS’s **Install** prompt.
+7. Let the Home Screen installation finish and follow the device setup prompts for your signing method before opening Phoenix.
+
+**Registered-devices profile error:** “Choose a development or ad hoc profile that lists registered devices” came from this website’s optional Safari signer. It now supports valid enterprise profiles with `ProvisionsAllDevices: true` and an Apple Distribution identity without demanding a UDID list. Development and ad hoc profiles retain their device checks. App Store profiles are unsupported for direct installation. A filename such as **The Saudi British Bank.mobileprovision** does not establish its type, validity or your permission to use it. The profile alone is not a signing identity. Ask the issuer about expiry, revocation, matching certificates or device coverage.
+
+**Use the same files in Safari:** save the patched IPA, open **Advanced: I already have an IPA**, select the file, turn off **Remove account restriction** because it is already patched, then turn on **Sign on this device**. Select your .p12 or .pfx and all matching profiles, enter the password and tap **Sign IPA**. Leave UDID blank for enterprise profiles. The signed download still needs an installer; Safari does not install it by saving the file.
+
+See the [ESign developer’s website](https://esign.yyyue.xyz/) and [Apple’s instructions for your organization’s enterprise apps](https://support.apple.com/en-us/118254). Actual Phoenix installation and launch through ESign remain untested on a physical iPhone.
+
+#### Other free signing methods
+
+Check **Settings → General → About → iOS Version** first. [SideInstaller’s documented free setup](https://sideinstaller.net/install.html) needs **iOS or iPadOS 27 or newer**, Wi-Fi and a free Apple account for first-time installation entirely on the phone. No paid signing membership is needed. The website includes this guide below the pinned ESign tutorial.
 
 1. In Safari, choose **Download and patch IPA**, then **Save Phoenix IPA**. Save the result in Files → Downloads.
 2. Get the free **a-Shell mini** and **WireGuard** apps using the links in the official setup guide. Import its Loopback configuration in WireGuard and turn it on.
@@ -135,13 +155,13 @@ The report includes bundle ID, version, architecture, minimum iOS version and fr
 
 #### Sign directly on an iPhone
 
-The website can sign an IPA locally in Safari over HTTPS. You need an existing Apple Development or Apple Distribution `.p12` or `.pfx` identity, its password if set, and current development or ad hoc `.mobileprovision` files. Your Apple developer team must supply profiles for the app’s original bundle ID and every extension, with the required capabilities and your registered device. The patcher does not create certificates, register devices or provide an Apple account.
+The website can sign an IPA locally in Safari over HTTPS. You need an existing Apple Development or Apple Distribution `.p12` or `.pfx` identity, its password if set, and current development, ad hoc or enterprise `.mobileprovision` files. Your Apple developer team must supply profiles for the app’s original bundle ID and every extension, with the required capabilities. Development and ad hoc profiles must list registered devices; enterprise profiles use `ProvisionsAllDevices: true` instead. The patcher does not create certificates, register devices or provide an Apple account.
 
 1. Open the website in Safari, choose **iOS** and open **Advanced: I already have an IPA**.
 2. Select your authorized, unencrypted `.ipa` from Files.
 3. Turn on **Sign on this device**, select your identity and all matching profiles, then enter the certificate password. Leave the password blank if the identity has none.
 4. Keep **Remove account restriction** enabled to patch Phoenix before signing, or turn it off to sign only. The patch requires a supported Phoenix development executable.
-5. Optionally enter your device UDID to check that every profile includes it. Safari cannot read the phone’s UDID automatically.
+5. Optionally enter your device UDID to check every device-restricted profile. Safari cannot read the phone’s UDID automatically. Enterprise profiles do not require a listed UDID.
 6. Tap **Patch and sign IPA** or **Sign IPA**, keep Safari in the foreground, then choose **Save IPA to Files**. **Share IPA** appears when the browser supports sharing that file type.
 
 Your IPA, identity, password, profiles and UDID are processed on your device in a disposable Web Worker. They are not uploaded or saved in browser storage by the patcher. The password clears when processing starts. Credential selections clear on completion, error, cancellation or leaving the page. Browser memory cleanup is best effort. Use a trusted HTTPS deployment and keep your original signing files secure.

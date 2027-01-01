@@ -17,6 +17,7 @@ export interface SigningFiles {
 
 export interface SignatureReport {
     development: boolean;
+    enterprise: boolean;
     expires: number;
     deviceChecked: boolean;
 }
@@ -203,10 +204,12 @@ export async function signIpa(
             const blob = new Blob([body, directory, end], { type: "application/octet-stream" });
             const expires = Math.min(identity.expires, ...Array.from(selected.values(), p => p.expires));
             if (expires <= Date.now()) throw new Error("The profile or signing certificate has expired.");
+            const enterprise = Array.from(selected.values()).every(profile => profile.enterprise);
             const signature: SignatureReport = {
                 development: identity.development,
+                enterprise,
                 expires,
-                deviceChecked: !!options.device
+                deviceChecked: !!options.device.trim() && !enterprise
             };
             return { blob, report, signature };
         });

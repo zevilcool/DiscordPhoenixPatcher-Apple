@@ -16,7 +16,7 @@ The patch connects certificate validity checks to the browser clock, adds Apple 
 
 ## Operation
 
-`src/ios/sign.ts` loads one identity and verifies each supplied profile before traversing the IPA. Every app and extension requires a matching device profile. Existing entitlement requests must be authorized by that profile. Both the XML profile and its separately signed `DER-Encoded-Profile` must agree on signing permissions and certificate membership.
+`src/ios/sign.ts` loads one identity and verifies each supplied profile before traversing the IPA. Every app and extension requires a matching profile. Development and ad hoc profiles must list registered devices; in-house enterprise profiles instead declare `ProvisionsAllDevices: true` and require an Apple Distribution identity. Device restrictions from any selected development or ad hoc profile still apply when other bundles use enterprise profiles. Existing entitlement requests must be authorized by each profile. Both the XML profile and its separately signed `DER-Encoded-Profile` must agree on signing permissions, distribution scope and certificate membership.
 
 Resources are decompressed, CRC checked and hashed in chunks. Their compressed ZIP bytes are reused after validation. Executables are processed individually in WebAssembly, their previous signature is replaced, XML and DER entitlements are emitted, and the completed signature is checked before packaging. New resource manifests cover the resulting nested code. The output contains the app bundle with fresh profiles and signatures. Outer archive metadata and stale signature files are excluded.
 
@@ -27,7 +27,7 @@ Apple Root CA, Apple Root CA G2 and G3 are the production trust anchors. Test tr
 ## Supported inputs and limits
 
 - An unencrypted, thin, little-endian ARM64 iOS device IPA with one app.
-- Development or ad hoc profiles for registered devices, retaining the original bundle IDs.
+- Development or ad hoc profiles for registered devices, or enterprise profiles with `ProvisionsAllDevices: true`, retaining the original bundle IDs. App Store profiles are unsupported for direct installation.
 - App extensions under `PlugIns`, frameworks under the app or extension’s `Frameworks` folder, and loose dynamic libraries in supported bundle locations.
 - One `.p12` or `.pfx` identity up to 4 MiB. Up to 64 profiles, at most 4 MiB each and 16 MiB together.
 - Archives up to 100,000 entries, 1 GiB per entry and 4 GiB uncompressed total, subject to browser memory and ZIP32 output limits. Practical iPhone limits can be substantially smaller.
@@ -42,7 +42,7 @@ OpenSSL 3 is required in addition to the build tools.
 pnpm test:signer
 ```
 
-The runner creates synthetic RSA and EC identities, signed XML and DER profiles and nested Mach-O fixtures. It builds a separate signer under a temporary directory and verifies development, ad hoc, P-256, legacy PKCS#12, Unicode-password, empty-password, P-384-profile and Phoenix patch-and-sign outputs. An independent TypeScript parser checks page hashes, special slots, executable ranges, entitlement agreement and resource seals. OpenSSL checks every output CMS signature. The production binary is separately checked for rejection of the synthetic identities and profiles and must remain unchanged throughout the run.
+The runner creates synthetic RSA and EC identities, signed XML and DER profiles and nested Mach-O fixtures. It builds a separate signer under a temporary directory and verifies development, ad hoc, enterprise, P-256, legacy PKCS#12, Unicode-password, empty-password, P-384-profile and Phoenix patch-and-sign outputs. Enterprise runs cover an absent UDID and a UDID not listed in the profile. Mismatched XML and DER distribution flags are rejected. An independent TypeScript parser checks page hashes, special slots, executable ranges, entitlement agreement and resource seals. OpenSSL checks every output CMS signature. The production binary is separately checked for rejection of the synthetic identities and profiles and must remain unchanged throughout the run.
 
 Temporary keys and IPAs are removed even on failure. Use `pnpm test:signer --keep` only to retain synthetic fixtures for debugging. The command prints their temporary location. These tests do not install trust on the host or prove native iOS installation.
 

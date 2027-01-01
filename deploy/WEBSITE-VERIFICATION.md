@@ -39,3 +39,23 @@ memory limits, macOS re-signing or application launch. iPhone signing still
 requires the user’s supported installer or their own identity and profiles.
 Patched Mac bundles need a valid local signature. No Vencord port is bundled
 in these downloads.
+
+## Enterprise signing and pinned ESign guide
+
+The January 1, 2027 update adds enterprise profiles with signed
+`ProvisionsAllDevices: true`. They require an Apple Distribution identity but
+do not require a device list or UDID. Development and ad hoc device restrictions
+still apply to any app or extension using those profiles. The result identifies
+enterprise signing and does not claim to have checked a registered-device list.
+
+All 40 regression tests and 18 signing integration checks passed. Synthetic
+enterprise fixtures signed the app, extension, nested framework and dynamic
+library with both a blank UDID and an unlisted UDID. Independent OpenSSL and
+archive checks passed. Mismatched signed XML/DER distribution flags were
+rejected. Production signing WASM and trust assets remained unchanged. Both
+website builds passed; type checks had no errors or warnings.
+
+The pinned ESign guide covers signing inside ESign and using the same valid
+signing files in Safari. The tester’s named certificate and profile were not
+provided, so their validity and app permission coverage have not been checked.
+Physical iPhone signing, installation and launch remain unverified.
