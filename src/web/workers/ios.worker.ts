@@ -24,21 +24,23 @@ function notify(message: IosMessage) {
 
 self.onmessage = async ({ data }: MessageEvent<IosRequest>) => {
     const { ipa, version, patch, signing } = data;
+    let step = "Opening the IPA…";
+    const status = (text: string) => {
+        step = text;
+        notify({ status: text });
+    };
     try {
         if (signing) {
-            notify(await signIpa(ipa, version, patch, signing, status => notify({ status })));
+            notify(await signIpa(ipa, version, patch, signing, status));
         } else if (patch) {
-            const { report, blob } = await patchIpa(ipa, version);
+            const { report, blob } = await patchIpa(ipa, version, undefined, status);
             notify({ report, blob });
         } else {
             notify({ report: await inspectIpa(ipa, version) });
         }
     } catch (cause) {
-        if (cause instanceof WebAssembly.RuntimeError || cause instanceof RangeError) {
-            notify({ error: "The browser could not process this archive. Check the files or try a smaller build." });
-        } else {
-            notify({ error: cause instanceof Error ? cause.message : "Could not process this IPA." });
-        }
+        const reason = cause instanceof Error ? cause.message : "Could not process this IPA.";
+        notify({ error: reason + " Last step: " + step });
     } finally {
         if (signing) signing.password = "";
     }

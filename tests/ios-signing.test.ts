@@ -441,6 +441,43 @@ const wasm = await init({
     module_or_path: await readFile(new URL("../src/ios/wasm/ios_signing_bg.wasm", import.meta.url))
 });
 
+test("reads existing entitlements with bounded supplemental CodeDirectory hashes", () => {
+    const xml = utf8.encode(build({ a: true }));
+    function signature(preEncryptOffset: number) {
+        const directory = new Uint8Array(165);
+        const data = new DataView(directory.buffer);
+        [0xfade0c02, directory.length, 0x20500, 0, 133, 96, 0, 1, 32].forEach((value, index) =>
+            data.setUint32(index * 4, value)
+        );
+        directory[36] = 32;
+        directory[37] = 2;
+        directory[39] = 12;
+        data.setUint32(92, preEncryptOffset);
+        directory.set(utf8.encode("Test\0"), 96);
+        const bytes = new Uint8Array(28 + directory.length + 8 + xml.length);
+        const view = new DataView(bytes.buffer);
+        [0xfade0cc0, bytes.length, 2, 0, 28, 5, 28 + directory.length].forEach((value, index) =>
+            view.setUint32(index * 4, value)
+        );
+        bytes.set(directory, 28);
+        view.setUint32(28 + directory.length, 0xfade7171);
+        view.setUint32(32 + directory.length, 8 + xml.length);
+        bytes.set(xml, 36 + directory.length);
+        return bytes;
+    }
+    for (const offset of [101, 1, 133, 164, 0xfffffffe]) {
+        const bytes = signature(offset);
+        const code = new Executable(bytes.length);
+        try {
+            code.append(bytes);
+            if (offset === 101) assert.deepEqual(parse(code.entitlements(0)), { a: true });
+            else assert.throws(() => code.entitlements(0), /pre-encryption/);
+        } finally {
+            code.free();
+        }
+    }
+});
+
 test("the production WASM rejects malformed identities and unsigned provisioning profiles", () => {
     assert.throws(() => new Identity(new Uint8Array([1, 2, 3]), "password"), /valid Apple .p12/);
     for (const bytes of [new Uint8Array(), new Uint8Array([0x30]), buildBinary(profileContent())]) {

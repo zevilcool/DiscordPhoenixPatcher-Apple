@@ -7,6 +7,21 @@ export function view(bytes: Bytes) {
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
+export function streamBytes(bytes: Bytes) {
+    let offset = 0;
+    return new ReadableStream<Bytes>({
+        pull(controller) {
+            if (offset === bytes.length) {
+                controller.close();
+                return;
+            }
+            const end = Math.min(offset + 64 * 1024, bytes.length);
+            controller.enqueue(bytes.subarray(offset, end));
+            offset = end;
+        }
+    });
+}
+
 export function* byteSequenceOffsets(bytes: Bytes, sequence: Bytes) {
     if (!sequence.length) {
         return;

@@ -85,3 +85,38 @@ signature; the original Info.plist bytes were preserved. Production signing
 WASM and trust assets remained unchanged. Type checking reported no errors
 or warnings and the two existing generated-binding hints.
 Both the production website build and GitHub Pages build passed.
+
+## Large iPhone signing tasks and worker failures
+
+The tester reported a stopped worker on an iPhone 12 Pro Max running iOS
+27.2.1. The previous handler discarded the underlying error and last progress
+step. Worker errors and result-deserialization failures now retain that step,
+clear signing credentials and restore the form. An ESign guide link remains
+available. The exact native termination has not been reproduced on that phone.
+
+Signed executables now stream directly from WASM into ZIP compression. Output
+is collected in small Blob batches, and patch-and-sign uses the existing
+executable buffer instead of building an intermediate patched IPA. The
+patch-only path reads each changed executable into one buffer and streams its
+compression. These changes remove avoidable full-file copies and uncompressed
+signed-code Blobs; they do not establish Safari's peak memory usage.
+
+The real framework test also exposed existing CodeDirectories with
+supplementary pre-encryption hash tables. The parser now checks their bounds
+and separation from primary hashes. New signatures still pass independent
+code-page, entitlement, resource and OpenSSL CMS checks. Production Apple
+trust anchors are unchanged, and production rejects synthetic identities.
+
+All 46 regression tests and 20 signing integration checks passed. Real
+PhoenixFatClient and DiscordExtensionShared binaries were patched and signed
+inside the synthetic app; 24,848 code pages verified. The largest signed code
+file was 101,370,448 bytes and compressed to 45,454,072 bytes. The compressed
+code and resource seals independently verified.
+
+At 390 pixels wide, Chromium completed patch-and-sign for the 47.6 MB fixture
+containing those real frameworks. That browser check used temporary synthetic
+trust in a loopback-only site copy. Simulated worker and result-decoding
+failures retained the last signing step, cleared credentials, restored form
+controls and caused no horizontal overflow. Production assets retained the
+Apple trust anchors. Physical Safari signing, installation and launch still
+require testing on the reported iPhone.

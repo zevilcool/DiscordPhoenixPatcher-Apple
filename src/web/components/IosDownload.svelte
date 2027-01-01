@@ -54,6 +54,14 @@
         clearCredentials();
     }
 
+    function workerFailed(message: string) {
+        const step = status;
+        stop();
+        if (sign) clearCredentials();
+        error = message || "The browser stopped the iOS task.";
+        if (step) error += " Last step: " + step;
+    }
+
     function offerDownload(blob: Blob, name: string) {
         const file = new File([blob], name, { type: blob.type });
         let share = false;
@@ -111,11 +119,13 @@
                     offerDownload(data.blob, ipa.name.replace(/\.ipa$/i, suffix));
                 }
             };
-            task.onerror = task.onmessageerror = () => {
+            task.onerror = event => {
                 if (worker !== task) return;
-                stop();
-                if (sign) clearCredentials();
-                error = "The iOS worker stopped. Reload this page or try a smaller build.";
+                workerFailed(event.message);
+            };
+            task.onmessageerror = () => {
+                if (worker !== task) return;
+                workerFailed("The browser could not read the iOS task’s result.");
             };
             task.postMessage({
                 ipa,
@@ -236,6 +246,7 @@
     {/if}
     {#if error}
         <p role="alert">{error}</p>
+        <small>For signing in ESign, use the <a href="#ios-esign-guide">pinned ESign guide</a>.</small>
     {/if}
     {#if download}
         <div class="actions">

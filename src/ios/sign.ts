@@ -1,11 +1,12 @@
 import type { FileEntry } from "@zip.js/zip.js/lib/zip-core-native.js";
 
 import { readThinCode } from "../apple/executable.ts";
-import type { Bytes } from "../shared/binary.ts";
-import { type Entry, pack, storeBytes } from "../shared/zip.ts";
-import { patchIpa, withIpa } from "./archive.ts";
+import { type Bytes, streamBytes } from "../shared/binary.ts";
+import { type Entry, compressFile, pack, storeBytes } from "../shared/zip.ts";
+import { ipaPatchTargets, patchExecutable, withIpa } from "./archive.ts";
 import { type Bundle, signingBundles } from "./bundles.ts";
 import { type Profile, readProfile, selectProfiles, signingEntitlements } from "./profiles.ts";
+import { patchIosStartup } from "./startup.ts";
 import init, { Executable, Identity, Resources, verify_profile } from "./wasm/ios_signing.js";
 
 export interface SigningFiles {
@@ -123,21 +124,31 @@ async function signCode(
     memory: WebAssembly.Memory,
     identity: Identity,
     parents: Seal[],
-    bundle?: BundleSignature
+    status: (text: string) => void,
+    bundle?: BundleSignature,
+    patchCode?: (bytes: Bytes) => void
 ) {
+    const id = bundle?.id ?? entry.filename.split("/").at(-1)!;
+    status("Reading " + id + "…");
     const code = new Executable(entry.uncompressedSize);
     try {
         await streamFile(entry, chunk => code.append(chunk));
         const bytes = new Uint8Array(memory.buffer, code.address(), entry.uncompressedSize);
         const { signature } = readThinCode(bytes, bytes.length, "ios", !bundle?.profile);
+        patchCode?.(bytes);
         const existing = signature?.length ? code.entitlements(signature.offset) : empty;
         if (!bundle?.profile && existing.length) throw new Error("Libraries with entitlements are unsupported.");
-        const id = bundle?.id ?? entry.filename.split("/").at(-1)!;
         const xml = bundle?.profile ? signingEntitlements(bundle.profile, id, existing) : empty;
+        status("Signing " + id + "…");
         const length = code.sign(identity, id, bundle?.info ?? empty, bundle?.resources ?? empty, xml);
         for (const { root, resources } of parents) code.seal(resources, entry.filename.slice(root.length));
-        // Signing or sealing can grow WebAssembly memory and detach the previous view.
-        return storeBytes(entry.filename, new Uint8Array(memory.buffer, code.address(), length), 0o100755);
+        status("Compressing " + id + "…");
+        // Keep the WASM buffer alive until compression finishes. Allocations can detach older views.
+        return await compressFile(
+            entry.filename,
+            streamBytes(new Uint8Array(memory.buffer, code.address(), length)),
+            0o100755
+        );
     } finally {
         code.free();
     }
@@ -155,16 +166,26 @@ export async function signIpa(
     status("Checking the signing certificate…");
     const identity = await unlock(options);
     try {
-        if (patch) {
-            status("Patching the app before signing…");
-            ipa = (await patchIpa(ipa, version, undefined, status)).blob;
-        }
         status("Verifying the provisioning profiles…");
         const profiles = await loadProfiles(options.profiles, identity);
         return await withIpa(ipa, async (files, root) => {
             status("Checking the app and extensions…");
             const { main, ids, report } = await signingBundles(files, root, version);
             const selected = selectProfiles(profiles, ids, options.device);
+            const patches = new Map<FileEntry, (bytes: Bytes) => void>();
+            if (patch) {
+                const { target, startup } = ipaPatchTargets(files, root, main.executable);
+                patches.set(target, bytes => {
+                    status("Patching the Phoenix access gate…");
+                    patchExecutable(bytes);
+                });
+                if (startup) {
+                    patches.set(startup, bytes => {
+                        status("Patching iPhone startup…");
+                        patchIosStartup(bytes);
+                    });
+                }
+            }
             const entries: Entry[] = [];
             async function signBundle(bundle: Bundle, parents: Seal[]) {
                 const resources = new Resources();
@@ -172,8 +193,9 @@ export async function signIpa(
                 try {
                     for (const child of bundle.children) await signBundle(child, seals);
                     for (const library of bundle.libraries) {
-                        status(`Signing ${library.filename.split("/").at(-1)}…`);
-                        entries.push(await signCode(library, memory, identity, seals));
+                        entries.push(
+                            await signCode(library, memory, identity, seals, status, undefined, patches.get(library))
+                        );
                     }
                     const { root, id, info } = bundle;
                     const profile = bundle.framework ? undefined : selected.get(id);
@@ -185,14 +207,16 @@ export async function signIpa(
                     }
                     const manifest = new Uint8Array(resources.build());
                     entries.push(metadata(root + "_CodeSignature/CodeResources", manifest, parents));
-                    status("Signing " + id + "…");
                     entries.push(
-                        await signCode(bundle.executable, memory, identity, parents, {
-                            id,
-                            info,
-                            resources: manifest,
-                            profile
-                        })
+                        await signCode(
+                            bundle.executable,
+                            memory,
+                            identity,
+                            parents,
+                            status,
+                            { id, info, resources: manifest, profile },
+                            patches.get(bundle.executable)
+                        )
                     );
                 } finally {
                     resources.free();

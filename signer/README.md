@@ -18,7 +18,9 @@ The patch connects certificate validity checks to the browser clock, adds Apple 
 
 `src/ios/sign.ts` loads one identity and verifies each supplied profile before traversing the IPA. Every app and extension requires a matching profile. Development and ad hoc profiles must list registered devices; in-house enterprise profiles instead declare `ProvisionsAllDevices: true` and require an Apple Distribution identity. Device restrictions from any selected development or ad hoc profile still apply when other bundles use enterprise profiles. Existing entitlement requests must be authorized by each profile. Both the XML profile and its separately signed `DER-Encoded-Profile` must agree on signing permissions, distribution scope and certificate membership.
 
-Resources are decompressed, CRC checked and hashed in chunks. Their compressed ZIP bytes are reused after validation. Executables are processed individually in WebAssembly, their previous signature is replaced, XML and DER entitlements are emitted, and the completed signature is checked before packaging. New resource manifests cover the resulting nested code. The output contains the app bundle with fresh profiles and signatures. Outer archive metadata and stale signature files are excluded.
+Resources are decompressed, CRC checked and hashed in chunks. Their compressed ZIP bytes are reused after validation. Executables are processed individually in WebAssembly, their previous signature is replaced, XML and DER entitlements are emitted, and the completed signature is checked before packaging. Signed code streams directly from WASM into ZIP compression in 64 KiB chunks. Compressed output is collected in small Blob batches. Patch-and-sign changes the executable in that same buffer, avoiding an intermediate patched IPA. New resource manifests cover the resulting nested code. The output contains the app bundle with fresh profiles and signatures. Outer archive metadata and stale signature files are excluded.
+
+Existing CodeDirectories may contain supplementary pre-encryption hash tables. Their ranges must fit the directory, avoid its header and remain separate from the primary hash table. Reading that metadata does not decrypt an executable. Device executables must be unencrypted; new output still passes code-page, entitlement, resource and CMS verification.
 
 The worker terminates on completion, failure, cancellation or page exit. Password and identity input buffers are cleared where possible. JavaScript strings, browser Blob backing storage and allocator copies prevent a secure-erasure guarantee. The patcher does not send signing inputs to a server or persist them in local storage, IndexedDB or cookies. Loading the worker and WebAssembly fetches application assets from the same deployment.
 
@@ -41,11 +43,14 @@ OpenSSL 3 is required in addition to the build tools.
 
 ```sh
 pnpm test:signer
+pnpm test:signer --real-ipa=/absolute/path/to/an/unpatched-Phoenix.ipa
 ```
 
 The runner creates synthetic RSA and EC identities, signed XML and DER profiles and nested Mach-O fixtures. It builds a separate signer under a temporary directory and verifies development, ad hoc, enterprise, P-256, legacy PKCS#12, Unicode-password, empty-password, P-384-profile and Phoenix patch-and-sign outputs. A Discord-style fixture covers widget, notification and framework metadata without package types and checks that their Info.plist bytes remain unchanged. Enterprise runs cover an absent UDID and a UDID not listed in the profile. Mismatched XML and DER distribution flags are rejected. An independent TypeScript parser checks page hashes, special slots, executable ranges, entitlement agreement and resource seals. OpenSSL checks every output CMS signature. The production binary is separately checked for rejection of the synthetic identities and profiles and must remain unchanged throughout the run.
 
 Temporary keys and IPAs are removed even on failure. Use `pnpm test:signer --keep` only to retain synthetic fixtures for debugging. The command prints their temporary location. These tests do not install trust on the host or prove native iOS installation.
+
+The optional real-IPA check places the PhoenixFatClient and DiscordExtensionShared frameworks into the synthetic app, then patches, signs, compresses and independently verifies them. It verifies the large real code files without needing personal signing credentials. `--keep` also retains that input as `real-input.ipa` for a loopback browser test. The real app's installation and capability coverage require separate device testing.
 
 ## Third-party material
 

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, openAsBlob, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { buildBinary } from "plist";
 
-import { patchExecutable } from "../../src/ios/archive.ts";
+import { patchExecutable, withIpa } from "../../src/ios/archive.ts";
 import { signIpa, type SigningFiles } from "../../src/ios/sign.ts";
 import init, { Identity, verify_profile } from "../../src/ios/wasm/ios_signing.js";
 import { utf8 } from "../../src/shared/binary.ts";
@@ -23,6 +23,7 @@ const project = dirname(signer);
 const temporary = mkdtempSync(join(tmpdir(), "phoenix-signing-"));
 const isolated = join(temporary, "signer");
 const keep = process.argv.includes("--keep");
+const realIpa = process.argv.find(argument => argument.startsWith("--real-ipa="))?.slice("--real-ipa=".length);
 const production = join(project, "src/ios/wasm/ios_signing_bg.wasm");
 const hash = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
 const before = hash(production);
@@ -339,6 +340,9 @@ try {
         const expectedExecutables = variant === "inferred-bundles" ? 6 : 4;
         assert.equal(result.report.extensions, variant === "inferred-bundles" ? 3 : 1);
         const verified = await verifyIpa(result.blob, temporary, rootCA.pem, expectedExecutables);
+        for (const entry of await readZip(result.blob)) {
+            if (entry.name.endsWith("/Test") || entry.name.endsWith("/Sample")) assert.equal(entry.method, 8);
+        }
         if (variant === "inferred-bundles") {
             const entries = await readZip(result.blob);
             for (const [name, bytes] of Object.entries(changes).filter(([name]) => name.endsWith("/Info.plist"))) {
@@ -361,6 +365,41 @@ try {
         }
         check(
             `${variant} signs ${expectedExecutables} nested executables with ${verified.pages} valid pages and ${verified.seals} resource seals`
+        );
+    }
+    if (realIpa) {
+        const changes: Record<string, Uint8Array> = {};
+        await withIpa(await openAsBlob(resolve(realIpa)), async (files, app) => {
+            for (const name of ["PhoenixFatClient", "DiscordExtensionShared"]) {
+                for (const file of ["Info.plist", name]) {
+                    const relative = `Frameworks/${name}.framework/${file}`;
+                    const entry = files.get(app + relative);
+                    assert.ok(entry, "Missing real Phoenix framework file: " + relative);
+                    changes[root + relative] = new Uint8Array(await entry.arrayBuffer());
+                }
+            }
+        });
+        const input = await archive(false, true, changes);
+        if (keep) writeFileSync(join(temporary, "real-input.ipa"), Buffer.from(await input.arrayBuffer()));
+        const statuses: string[] = [];
+        const result = await signIpa(input, "18.2", true, optionsFor(), text => statuses.push(text));
+        const memory = process.resourceUsage().maxRSS;
+        const verified = await verifyIpa(result.blob, temporary, rootCA.pem, 6);
+        const entries = await readZip(result.blob);
+        const path = root + "Frameworks/PhoenixFatClient.framework/PhoenixFatClient";
+        const framework = entries.find(entry => entry.name === path)!;
+        assert.equal(framework.method, 8);
+        const code = new Uint8Array(await unpack(framework));
+        const expected = new Uint8Array(changes[path]);
+        const offsets = patchExecutable(expected);
+        assert.ok(offsets.length > 0);
+        for (const offset of offsets)
+            assert.deepEqual(code.subarray(offset, offset + 4), expected.subarray(offset, offset + 4));
+        assert.ok(statuses.includes("Patching the Phoenix access gate…"));
+        assert.ok(statuses.includes("Patching iPhone startup…"));
+        assert.ok(statuses.includes("Compressing com.discord.phoenix.fatclient…"));
+        check(
+            `real Phoenix frameworks patch and sign with ${verified.pages} valid pages; largest code ${code.length} bytes, compressed ${framework.body.size} bytes; process peak before verification ${memory} KiB`
         );
     }
     for (const [input, options, reason] of [

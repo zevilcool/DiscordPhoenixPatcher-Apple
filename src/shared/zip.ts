@@ -98,14 +98,13 @@ export function storeBytes(name: string, bytes: Bytes, unixMode: number): Entry 
     return { name, method: 0, crc, size: bytes.length, body: new Blob([bytes]), unixMode };
 }
 
-export async function storeFile(name: string, file: ReadableStream<Bytes>, unixMode: number): Promise<Entry> {
+async function collectBlob(file: ReadableStream<Bytes>, consume?: (chunk: Bytes) => void) {
     const parts: Blob[] = [];
     let chunks: Bytes[] = [];
     let buffered = 0;
-    let crc = 0xffffffff;
 
     for await (const chunk of file) {
-        crc = updateCrc(crc, chunk);
+        consume?.(chunk);
         chunks.push(chunk);
         buffered += chunk.length;
         if (buffered >= 4 * 1024 * 1024) {
@@ -118,7 +117,14 @@ export async function storeFile(name: string, file: ReadableStream<Bytes>, unixM
     if (chunks.length) {
         parts.push(new Blob(chunks));
     }
-    const body = new Blob(parts);
+    return new Blob(parts);
+}
+
+export async function storeFile(name: string, file: ReadableStream<Bytes>, unixMode: number): Promise<Entry> {
+    let crc = 0xffffffff;
+    const body = await collectBlob(file, chunk => {
+        crc = updateCrc(crc, chunk);
+    });
     return { name, method: 0, crc: (crc ^ 0xffffffff) >>> 0, size: body.size, body, unixMode };
 }
 
@@ -141,12 +147,7 @@ export async function compressFile(
         })
     );
     const compressed = checksummed.pipeThrough(new CompressionStream("deflate-raw"));
-    // Chromium can fail to buffer a large stream as a Blob when temporary disk space is low.
-    const chunks: Bytes[] = [];
-    for await (const chunk of compressed) {
-        chunks.push(chunk);
-    }
-    const body = new Blob(chunks);
+    const body = await collectBlob(compressed);
     return { name, method: 8, crc: (crc ^ 0xffffffff) >>> 0, size: bytesRead, body, unixMode };
 }
 

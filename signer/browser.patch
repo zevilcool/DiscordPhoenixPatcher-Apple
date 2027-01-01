@@ -71,15 +71,66 @@ diff --git a/crates/zsign-core/src/codesign/der.rs b/crates/zsign-core/src/codes
 diff --git a/crates/zsign-core/src/codesign/verify.rs b/crates/zsign-core/src/codesign/verify.rs
 --- a/crates/zsign-core/src/codesign/verify.rs
 +++ b/crates/zsign-core/src/codesign/verify.rs
-@@ -1274,7 +1274,7 @@
+@@ -657,11 +657,6 @@
+         } else {
+             0
+         };
+-        if pre_encrypt_offset != 0 {
+-            return Err(crate::Error::Verification(
+-                "pre-encrypted CodeDirectory hashes are not supported".into(),
+-            ));
+-        }
+         if runtime != 0 && flags & CS_RUNTIME == 0 {
+             return Err(crate::Error::Verification(
+                 "runtime version recorded without the CS_RUNTIME flag".into(),
+@@ -721,6 +716,24 @@
+             return Err(crate::Error::Verification(
+                 "CodeDirectory special-slot region overruns hash offset".into(),
+             ));
++        }
++        if pre_encrypt_offset != 0 {
++            let start = pre_encrypt_offset as usize;
++            let end = n_code
++                .checked_mul(hash_size)
++                .and_then(|bytes| start.checked_add(bytes))
++                .ok_or_else(|| {
++                    crate::Error::Verification("pre-encryption hash region overflow".into())
++                })?;
++            let primary_start = hash_offset - n_special * hash_size;
++            if start < header_size
++                || end > data.len()
++                || (start < expected_tail && end > primary_start)
++            {
++                return Err(crate::Error::Verification(
++                    "invalid pre-encryption CodeDirectory hash bounds".into(),
++                ));
++            }
+         }
+         let team_offset = (team_offset_raw != 0).then_some(team_offset_raw as usize);
+         let check_string = |label: &str, off: usize| -> Result<()> {
+@@ -1274,7 +1287,7 @@
      }
  }
- 
+
 -pub(crate) fn der_entitlements_to_plist(der: &[u8]) -> Result<plist::Value> {
 +pub fn der_entitlements_to_plist(der: &[u8]) -> Result<plist::Value> {
      let (tag, content, remaining) = read_der_tlv(der)?;
      if !remaining.is_empty() {
          return Err(der_error("trailing bytes after DER entitlements"));
+@@ -2067,11 +2080,11 @@
+     }
+
+     #[test]
+-    fn preencrypted_hashes_are_rejected() {
++    fn preencrypted_hashes_with_invalid_bounds_are_rejected() {
+         let mut tail = vec![0u8; 52]; // 0x20500: runtime@88 = tail[44..48], preEncrypt@92 = tail[48..52]
+         tail[48..52].copy_from_slice(&0x100u32.to_be_bytes());
+         let err = CodeDirectory::parse(&synth_cd(0x20500, &tail)).unwrap_err();
+-        assert!(err.to_string().contains("pre-encrypted"), "{err}");
++        assert!(err.to_string().contains("pre-encryption"), "{err}");
+     }
+
+     #[test]
 diff --git a/crates/zsign-core/src/crypto/cert.rs b/crates/zsign-core/src/crypto/cert.rs
 --- a/crates/zsign-core/src/crypto/cert.rs
 +++ b/crates/zsign-core/src/crypto/cert.rs

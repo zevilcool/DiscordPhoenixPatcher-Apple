@@ -10,7 +10,7 @@ import {
 import { readBundleInfo, supportsVersion } from "../apple/bundle.ts";
 import { headerLimit, readArchitectures, readThinCode } from "../apple/executable.ts";
 import { patchPhoenixHost } from "../native/host.ts";
-import type { Bytes } from "../shared/binary.ts";
+import { type Bytes, streamBytes } from "../shared/binary.ts";
 import { type Entry, compressFile, pack, storeFile } from "../shared/zip.ts";
 import { patchIosStartup } from "./startup.ts";
 
@@ -119,17 +119,21 @@ export async function inspectIpa(file: Blob, osVersion?: string, signal?: AbortS
 
 export type IpaReport = Awaited<ReturnType<typeof inspectIpa>>;
 
-async function entryBlob(entry: FileEntry, signal?: AbortSignal) {
-    const chunks: Uint8Array<ArrayBuffer>[] = [];
+async function entryBytes(entry: FileEntry, signal?: AbortSignal) {
+    const bytes = new Uint8Array(entry.uncompressedSize);
+    let size = 0;
     await entry.getData(
         new WritableStream<Uint8Array>({
             write(chunk) {
-                chunks.push(new Uint8Array(chunk));
+                if (size + chunk.length > bytes.length) throw new Error("Invalid executable size.");
+                bytes.set(chunk, size);
+                size += chunk.length;
             }
         }),
         { signal }
     );
-    return new Blob(chunks);
+    if (size !== bytes.length) throw new Error("Incomplete app executable.");
+    return bytes;
 }
 
 async function storeEntry(ipa: Blob, entry: ZipEntry, signal?: AbortSignal): Promise<Entry> {
@@ -173,30 +177,33 @@ export function patchExecutable(bytes: Bytes) {
     }
 }
 
+export function ipaPatchTargets(files: Map<string, FileEntry>, root: string, executable: FileEntry) {
+    const framework = files.get(root + "Frameworks/PhoenixFatClient.framework/PhoenixFatClient");
+    const target = framework ?? executable;
+    const startup = framework
+        ? files.get(root + "Frameworks/DiscordExtensionShared.framework/DiscordExtensionShared")
+        : undefined;
+    if (framework && !startup) throw new Error("The Phoenix build is missing its startup framework.");
+    return { target, startup, framework: !!framework };
+}
+
 export async function patchIpa(file: Blob, osVersion?: string, signal?: AbortSignal, status?: (text: string) => void) {
     return withIpa(
         file,
         async (files, root, allEntries) => {
             const { report, executable } = await readApp(files, root, osVersion, signal);
-            const framework = files.get(root + "Frameworks/PhoenixFatClient.framework/PhoenixFatClient");
-            const target = framework ?? executable;
-            const startup = framework
-                ? files.get(root + "Frameworks/DiscordExtensionShared.framework/DiscordExtensionShared")
-                : undefined;
-            if (framework && !startup) throw new Error("The Phoenix build is missing its startup framework.");
+            const { target, startup, framework } = ipaPatchTargets(files, root, executable);
             let offsets: number[] = [];
             const entries: Entry[] = [];
             for (const [i, entry] of allEntries.entries()) {
                 if (entry.filename === target.filename || entry.filename === startup?.filename) {
                     if (entry.directory) throw new Error("Expected an IPA executable file.");
                     status?.(entry === target ? "Patching the Phoenix access gate…" : "Patching iPhone startup…");
-                    const bytes = new Uint8Array(await (await entryBlob(entry, signal)).arrayBuffer());
-                    readThinCode(bytes, bytes.length, "ios", !!framework);
+                    const bytes = await entryBytes(entry, signal);
+                    readThinCode(bytes, bytes.length, "ios", framework);
                     if (entry === target) offsets = patchExecutable(bytes);
                     else patchIosStartup(bytes);
-                    entries.push(
-                        await compressFile(entry.filename, new Blob([bytes]).stream(), entry.unixMode ?? 0o100755)
-                    );
+                    entries.push(await compressFile(entry.filename, streamBytes(bytes), entry.unixMode ?? 0o100755));
                 } else {
                     if (i % 25 === 0)
                         status?.("Checking and packaging app files (" + (i + 1) + " of " + allEntries.length + ")…");
