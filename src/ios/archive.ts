@@ -8,10 +8,11 @@ import {
 } from "@zip.js/zip.js/lib/zip-core-native.js";
 
 import { readBundleInfo, supportsVersion } from "../apple/bundle.ts";
-import { headerLimit, readArchitectures } from "../apple/executable.ts";
+import { headerLimit, readArchitectures, readThinCode } from "../apple/executable.ts";
 import { patchPhoenixHost } from "../native/host.ts";
 import type { Bytes } from "../shared/binary.ts";
-import { type Entry, pack, storeFile } from "../shared/zip.ts";
+import { type Entry, compressFile, pack, storeFile } from "../shared/zip.ts";
+import { patchIosStartup } from "./startup.ts";
 
 const MiB = 1024 * 1024;
 
@@ -131,10 +132,36 @@ async function entryBlob(entry: FileEntry, signal?: AbortSignal) {
     return new Blob(chunks);
 }
 
-async function storeEntry(entry: ZipEntry, signal?: AbortSignal): Promise<Entry> {
+async function storeEntry(ipa: Blob, entry: ZipEntry, signal?: AbortSignal): Promise<Entry> {
     const mode = entry.unixMode ?? (entry.directory ? 0o040755 : 0o100644);
-    const body = entry.directory ? new Blob() : await entryBlob(entry, signal);
-    return storeFile(entry.filename, body.stream(), mode);
+    if (entry.directory) return storeFile(entry.filename, new Blob().stream(), mode);
+    let size = 0;
+    await entry.getData(
+        new WritableStream<Uint8Array>({
+            write(chunk) {
+                size += chunk.length;
+                if (size > entry.uncompressedSize) throw new Error("Invalid IPA entry size.");
+            }
+        }),
+        { signal }
+    );
+    const start = entry.localDirectory?.dataOffset;
+    if (
+        size !== entry.uncompressedSize ||
+        start === undefined ||
+        start + entry.compressedSize > ipa.size ||
+        entry.crc32 === undefined ||
+        ![0, 8].includes(entry.compressionMethod)
+    )
+        throw new Error("Invalid compressed IPA entry.");
+    return {
+        name: entry.filename,
+        method: entry.compressionMethod,
+        crc: entry.crc32,
+        size,
+        body: ipa.slice(start, start + entry.compressedSize),
+        unixMode: mode
+    };
 }
 
 export function patchExecutable(bytes: Bytes) {
@@ -146,21 +173,34 @@ export function patchExecutable(bytes: Bytes) {
     }
 }
 
-export async function patchIpa(file: Blob, osVersion?: string, signal?: AbortSignal) {
+export async function patchIpa(file: Blob, osVersion?: string, signal?: AbortSignal, status?: (text: string) => void) {
     return withIpa(
         file,
         async (files, root, allEntries) => {
             const { report, executable } = await readApp(files, root, osVersion, signal);
-            const bytes = new Uint8Array(await (await entryBlob(executable, signal)).arrayBuffer());
-            const offsets = patchExecutable(bytes);
+            const framework = files.get(root + "Frameworks/PhoenixFatClient.framework/PhoenixFatClient");
+            const target = framework ?? executable;
+            const startup = framework
+                ? files.get(root + "Frameworks/DiscordExtensionShared.framework/DiscordExtensionShared")
+                : undefined;
+            if (framework && !startup) throw new Error("The Phoenix build is missing its startup framework.");
+            let offsets: number[] = [];
             const entries: Entry[] = [];
-            for (const entry of allEntries) {
-                if (entry.filename === executable.filename) {
+            for (const [i, entry] of allEntries.entries()) {
+                if (entry.filename === target.filename || entry.filename === startup?.filename) {
+                    if (entry.directory) throw new Error("Expected an IPA executable file.");
+                    status?.(entry === target ? "Patching the Phoenix access gate…" : "Patching iPhone startup…");
+                    const bytes = new Uint8Array(await (await entryBlob(entry, signal)).arrayBuffer());
+                    readThinCode(bytes, bytes.length, "ios", !!framework);
+                    if (entry === target) offsets = patchExecutable(bytes);
+                    else patchIosStartup(bytes);
                     entries.push(
-                        await storeFile(entry.filename, new Blob([bytes]).stream(), entry.unixMode ?? 0o100755)
+                        await compressFile(entry.filename, new Blob([bytes]).stream(), entry.unixMode ?? 0o100755)
                     );
                 } else {
-                    entries.push(await storeEntry(entry, signal));
+                    if (i % 25 === 0)
+                        status?.("Checking and packaging app files (" + (i + 1) + " of " + allEntries.length + ")…");
+                    entries.push(await storeEntry(file, entry, signal));
                 }
             }
             const { files: body, directory, end } = pack(entries);

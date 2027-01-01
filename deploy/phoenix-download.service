@@ -1,0 +1,24 @@
+[Unit]
+Description=Phoenix website app download service
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=boxd
+WorkingDirectory=/home/boxd/DiscordPhoenixPatcher
+ExecStart=/usr/local/bin/node /home/boxd/DiscordPhoenixPatcher/scripts/downloadServer.ts
+Environment=PHOENIX_DOWNLOAD_PORT=8788
+Environment=PHOENIX_DOWNLOAD_CACHE=/home/boxd/.cache/phoenix-downloads
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/boxd/.cache/phoenix-downloads
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

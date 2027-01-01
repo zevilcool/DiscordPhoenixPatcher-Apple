@@ -1,10 +1,16 @@
-# Discord Phoenix Patcher for Apple platforms
+# Discord Phoenix Patcher
 
 Download Discord Phoenix for desktop, build an Android APK, or patch and sign an authorized iOS build directly on an iPhone. The macOS tools support Apple silicon and Intel Macs. iOS signing supports unencrypted ARM64 device builds.
 
-The [GitHub Pages website](https://zevilcool.github.io/DiscordPhoenixPatcher-Apple/) supports Android and iOS in the browser. On Android, choose your device options, download the four linked APK parts for the same version, select each part in its labeled field, then build the APK. GitHub Pages cannot run the download proxy, so downloading the parts is a separate step. APK processing, IPA processing and iOS signing stay on your device. Installing an app is a separate step.
+The [GitHub Pages website](https://zevilcool.github.io/DiscordPhoenixPatcher-Apple/) fetches and patches Phoenix for **Windows, macOS, Linux, Android and iOS**. Choose your platform and tap **Download and patch**. No source checkout, Node.js or manual app-file upload is needed for the normal website flow.
 
-Run `pnpm build:pages` to build this static version in `dist/pages`. Publish that directory, including `.nojekyll`, from the root of the `gh-pages` branch. This deployment uses the repository path `/DiscordPhoenixPatcher-Apple/`; set `site` and `base` in `astro.pages.config.ts` for a different repository. The Pages build serves the existing signer as gzip and decompresses it in the browser. Phoenix desktop builds use the CLI on this site; the full server build retains automatic downloads.
+Desktop builds come from Discord’s manifest and CDN and are checked against its SHA-256 before reaching the browser. Android automatically fetches the matching alpha APK parts, merges them, patches Phoenix and signs the finished APK. iOS fetches a pinned unencrypted Discord 358.0 IPA from a third-party provider, verifies its SHA-256, patches the Phoenix framework and sideload startup, then offers the finished IPA. Patching runs in a Web Worker on the visitor’s device, with progress and cancellation.
+
+Android asks you to confirm installation of the APK. On iPhone, the finished IPA needs signing for your device; the page includes Sideloadly and AltStore instructions. The Sideloadly route needs a Mac or Windows computer and an Apple account. The website does not ask for your Apple password or claim that saving an IPA installs it.
+
+Advanced tools let you choose local Android APK parts or inspect, patch and sign your own authorized iOS build. Signing identities and passwords stay on your device. The experimental desktop Vencord port is separate from these downloads.
+
+Run pnpm build:pages to build the static site in dist/pages, then publish that directory, including .nojekyll, to the root of gh-pages. Its source-download service is configured with PUBLIC_DOWNLOAD_API; the default deployed service is https://phoenix-api.long-har.boxd.sh. GitHub Pages serves the interface; the service fetches public source apps where their providers do not permit browser requests. See [Download service](#download-service) for hosting details.
 
 For Vencord plugins and themes, use [Vencord desktop](#vencord-desktop) on Windows, Linux or macOS. It runs in Vesktop alongside Phoenix.
 
@@ -80,22 +86,38 @@ Patching a Mac executable invalidates Discord’s signature. macOS may block the
 
 ### iOS and iPadOS
 
-To use Phoenix in the regular Discord app, follow [Discord’s setup guide](https://support.discord.com/hc/en-us/articles/45653406599575). The tools here patch an ARM64 device build you’re authorized to test. They don’t download or decrypt App Store apps.
+Choose **iOS → Download and patch IPA** on the website. The site automatically fetches Discord 358.0 (125070), verifies its checksum and patches both the Phoenix access gate in PhoenixFatClient.framework and the startup choice in DiscordExtensionShared.framework. Tap **Save Phoenix IPA** when it finishes. No separate IPA search or upload is required.
 
-Choose **iOS** on the website and select an `.ipa` exported by Xcode. The file stays on your device. **Remove account restriction** patches the app executable; leave it unchecked to only check compatibility. Enter your iOS version to check the minimum requirement. The CLI provides the same check and patch on any supported host.
+This source requires **iOS 18.0 or later**. It comes from dl.redeem.saarland, a third-party mirror also used by [Sunbird](https://sunbird.tools/), whose published SHA-256 is pinned in src/ios/provider.ts. The service verifies the source before caching it, and the browser independently verifies the downloaded source before patching. The website does not decrypt App Store apps.
 
-```sh
-pnpm inspect-ios App.ipa --os 18.2 --json
-pnpm patch-ios App.ipa --output App-patched.ipa --os 18.2
-```
+    3dc2d33a680757bc30d83033e97cc63b828155b755d892bf9a209b7e441a2cf8
 
-The report includes the bundle ID, version, architecture, minimum iOS version and counts of frameworks and extensions. It flags missing signing files. Exit codes are `0` for a successful check, `2` for warnings and `1` for errors. Simulator builds, encrypted binaries and archives with linked files are unsupported. Patching requires a development build with the supported Phoenix account-gate experiment.
+To install the finished IPA:
+
+1. Open [Sideloadly](https://sideloadly.io/) on your Mac or Windows PC. Follow its Windows iTunes and iCloud setup if needed.
+2. Connect and unlock your iPhone, tap **Trust**, and select it in Sideloadly.
+3. Drag the finished IPA into Sideloadly. Under Advanced Options, set the app name to **Discord Phoenix** and leave automatic Bundle ID enabled to keep regular Discord alongside it.
+4. Enter your Apple account in Sideloadly, click **Start**, and complete its signing and verification prompts.
+5. On iPhone, trust your developer account under **Settings → General → VPN & Device Management** if prompted. Enable **Developer Mode** under **Settings → Privacy & Security**, follow the restart prompts, and open the installed app.
+
+A free Apple account needs an app refresh within 7 days. Enable Sideloadly’s automatic refresh and keep the computer available, or refresh manually with the same Apple account and Bundle ID. Existing AltStore Classic users can instead save the IPA to Files and select it under **My Apps → +**, with AltServer reachable. The page links to their setup guides and explains extension limits and passkey errors.
+
+No Xcode or separate certificate files are needed for that signing route. This project does not provide a phone-only signing service or a TestFlight invitation. Signing and launch still need a physical iPhone check; successful browser patching alone does not establish device compatibility.
+
+#### Advanced: use your own IPA
+
+Open **Advanced: I already have an IPA** and select an unencrypted ARM64 device build you’re authorized to test. Leave **Remove account restriction** unchecked to only inspect it. The patcher supports the Phoenix framework layout as well as older builds with the gate in the main executable. The file stays on your device. The CLI provides the same check and patch.
+
+    pnpm inspect-ios App.ipa --os 18.2 --json
+    pnpm patch-ios App.ipa --output App-patched.ipa --os 18.2
+
+The report includes bundle ID, version, architecture, minimum iOS version and framework and extension counts. Simulator builds, encrypted binaries and archives with linked files are unsupported.
 
 #### Sign directly on an iPhone
 
 The website can sign an IPA locally in Safari over HTTPS. You need an existing Apple Development or Apple Distribution `.p12` or `.pfx` identity, its password if set, and current development or ad hoc `.mobileprovision` files. Your Apple developer team must supply profiles for the app’s original bundle ID and every extension, with the required capabilities and your registered device. The patcher does not create certificates, register devices or provide an Apple account.
 
-1. Open the website in Safari and choose **iOS**.
+1. Open the website in Safari, choose **iOS** and open **Advanced: I already have an IPA**.
 2. Select your authorized, unencrypted `.ipa` from Files.
 3. Turn on **Sign on this device**, select your identity and all matching profiles, then enter the certificate password. Leave the password blank if the identity has none.
 4. Keep **Remove account restriction** enabled to patch Phoenix before signing, or turn it off to sign only. The patch requires a supported Phoenix development executable.
@@ -147,6 +169,12 @@ node scripts/patchExperimentSettings.ts ./DiscordPhoenix.AppImage ./output
 
 ### Building for Android
 
+The website automatically selects common defaults for your phone. Tap **Download and patch APK** to fetch the latest alpha parts from the tracker, merge them, patch Phoenix and sign the APK. Open the finished download, allow that installation source if Android asks, then tap **Install** and **Open**. The default package name installs alongside stock Discord.
+
+Choose another architecture, screen density or language before starting if needed. **Use local APK files instead** is an optional offline fallback. The browser uses the existing shared signing key unless you create a local key under **APK signing**. Keep the same signing method for updates: a different key cannot update an installed copy. CLI builds and browser builds may use different keys.
+
+These mobile downloads do not include the experimental Vencord-to-Phoenix desktop port. Installation and launch still need a physical Android device check.
+
 Discord 361.4 and 361.5 route Rich Presence requests to Phoenix’s built-in RPC service. The patcher no longer copies your session token into the legacy cache. If an older build [signed you out on restart](https://github.com/Vendicated/DiscordPhoenixPatcher/issues/72), update and sign in again.
 
 Run the following command. Adjust the architecture, density, package name, and output file as needed.
@@ -154,6 +182,16 @@ Run the following command. Adjust the architecture, density, package name, and o
 ```sh
 node scripts/patchAndroid.ts --architecture arm64_v8a --density xxhdpi --language en --package com.discord.phoenix --output phoenix.apk
 ```
+
+## Download service
+
+The static site uses a small Node.js service for provider downloads. It accepts only the app endpoints implemented in scripts/downloadServer.ts; callers cannot supply arbitrary source URLs. Desktop and iOS sources have expected sizes and SHA-256 digests. The source cache uses atomic writes, shares concurrent requests and prunes old files above 8 GiB. CORS permits the deployed Pages origin and local development. APK range requests are supported for resuming downloads.
+
+    node scripts/downloadServer.ts
+
+The default port is 8788. Set PHOENIX_DOWNLOAD_PORT or PHOENIX_DOWNLOAD_CACHE to change the port or cache directory. Configure PUBLIC_DOWNLOAD_API when building the website to point to your own HTTPS service. Changing that origin also requires updating the server’s CORS allowlist. The included deploy/phoenix-download.service keeps the server running on the current VM; its dedicated phoenix-api proxy leaves the VM’s other apps alone. Health is available at /health.
+
+The browser signs Android locally and keeps optional iOS signing files local. The service handles public provider downloads and does not accept signing credentials or uploaded app files. An unavailable provider or failed checksum produces an error and keeps the unfinished file out of the cache.
 
 ## Testing
 

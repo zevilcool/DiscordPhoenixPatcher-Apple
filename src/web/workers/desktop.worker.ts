@@ -1,5 +1,6 @@
 import { desktopZip } from "../../desktop/archive.ts";
 import type { platforms, architectures } from "../../desktop/download.ts";
+import { apiUrl } from "../browser/api.ts";
 
 export interface DesktopRequest {
     platform: keyof typeof platforms;
@@ -9,15 +10,17 @@ export interface DesktopRequest {
 }
 
 export type DesktopMessage =
-    | { status: string }
+    | { status: string; completed?: number }
     | { warning: string }
     | { error: string }
     | { zip: Blob; filename: string };
 
 self.onmessage = async ({ data }: MessageEvent<DesktopRequest>) => {
     try {
+        let nextProgress = 0;
+        let previousStatus = "";
         const query = new URLSearchParams({ platform: data.platform, arch: data.arch });
-        const response = await fetch(`/api/desktop?${query}`);
+        const response = await fetch(apiUrl("/api/desktop?" + query), { credentials: "omit" });
         if (!response.ok) {
             throw new Error((await response.text()) || `Desktop download failed (HTTP ${response.status}).`);
         }
@@ -29,11 +32,15 @@ self.onmessage = async ({ data }: MessageEvent<DesktopRequest>) => {
             throw new Error("Missing desktop download body.");
         }
         const zip = await desktopZip(response.body, data.platform, data.arch, {
-            compress: false,
+            compress: true,
             original: data.original,
             experiments: data.experiments,
-            onProgress: ({ status }) => {
-                self.postMessage({ status } satisfies DesktopMessage);
+            onProgress: ({ status, completed }) => {
+                if (status !== previousStatus || performance.now() >= nextProgress) {
+                    self.postMessage({ status, completed } satisfies DesktopMessage);
+                    previousStatus = status;
+                    nextProgress = performance.now() + 250;
+                }
             },
             onWarning: warning => {
                 self.postMessage({ warning } satisfies DesktopMessage);

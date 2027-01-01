@@ -149,6 +149,7 @@ export function readMachO(bytes: Bytes) {
     return {
         machine: data.getUint32(4, true),
         is64Bit: true,
+        constants: sections.has("__RODATA,__const") ? "__RODATA,__const" : "__TEXT,__const",
         section,
         decodePointer,
         functionLookup,

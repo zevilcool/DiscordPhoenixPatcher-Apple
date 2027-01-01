@@ -1,6 +1,7 @@
 import { buildApk } from "../../android/build.ts";
-import { latestAlpha, selectedSplits } from "../../android/splits.ts";
+import { selectedSplits } from "../../android/splits.ts";
 import type { Progress } from "../../shared/progress.ts";
+import { apiUrl } from "../browser/api.ts";
 import sharedKey from "./browser-signing-key.json";
 
 export interface BuildRequest {
@@ -34,7 +35,7 @@ const retryDelays = [500, 1000, 2000];
 const stallTimeout = 60_000;
 
 async function downloadApk(version: number, split: string): Promise<Blob> {
-    const url = `/api/download?${new URLSearchParams({ version: String(version), split })}`;
+    const url = apiUrl("/api/download?" + new URLSearchParams({ version: String(version), split }));
     const chunks: BlobPart[] = [];
     let loaded = 0;
     let total: number | undefined;
@@ -129,7 +130,10 @@ self.onmessage = async ({ data }: MessageEvent<BuildRequest>) => {
         if (data.files) {
             files = data.files;
         } else {
-            const latest = await latestAlpha();
+            const response = await fetch(apiUrl("/api/android/latest"), { credentials: "omit" });
+            if (!response.ok) throw new Error("Could not check the latest Android alpha. Try again shortly.");
+            const { version: latest } = (await response.json()) as { version: number };
+            if (!Number.isSafeInteger(latest) || latest <= 0) throw new Error("Invalid Android provider version.");
             version = latest;
             notify({ downloads: splits.map(split => ({ split, loaded: 0, done: false })) });
             files = await Promise.all(splits.map(split => downloadApk(latest, split)));

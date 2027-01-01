@@ -3,7 +3,7 @@ import type { FileEntry } from "@zip.js/zip.js/lib/zip-core-native.js";
 import { readThinCode } from "../apple/executable.ts";
 import type { Bytes } from "../shared/binary.ts";
 import { type Entry, pack, storeBytes } from "../shared/zip.ts";
-import { patchExecutable, withIpa } from "./archive.ts";
+import { patchIpa, withIpa } from "./archive.ts";
 import { type Bundle, signingBundles } from "./bundles.ts";
 import { type Profile, readProfile, selectProfiles, signingEntitlements } from "./profiles.ts";
 import init, { Executable, Identity, Resources, verify_profile } from "./wasm/ios_signing.js";
@@ -115,7 +115,6 @@ interface BundleSignature {
     info: Bytes;
     resources: Bytes;
     profile?: Profile;
-    patch: boolean;
 }
 
 async function signCode(
@@ -130,7 +129,6 @@ async function signCode(
         await streamFile(entry, chunk => code.append(chunk));
         const bytes = new Uint8Array(memory.buffer, code.address(), entry.uncompressedSize);
         const { signature } = readThinCode(bytes, bytes.length, "ios", !bundle?.profile);
-        if (bundle?.patch) patchExecutable(bytes);
         const existing = signature?.length ? code.entitlements(signature.offset) : empty;
         if (!bundle?.profile && existing.length) throw new Error("Libraries with entitlements are unsupported.");
         const id = bundle?.id ?? entry.filename.split("/").at(-1)!;
@@ -156,6 +154,10 @@ export async function signIpa(
     status("Checking the signing certificate…");
     const identity = await unlock(options);
     try {
+        if (patch) {
+            status("Patching the app before signing…");
+            ipa = (await patchIpa(ipa, version, undefined, status)).blob;
+        }
         status("Verifying the provisioning profiles…");
         const profiles = await loadProfiles(options.profiles, identity);
         return await withIpa(ipa, async (files, root) => {
@@ -182,15 +184,13 @@ export async function signIpa(
                     }
                     const manifest = new Uint8Array(resources.build());
                     entries.push(metadata(root + "_CodeSignature/CodeResources", manifest, parents));
-                    const shouldPatch = patch && bundle === main;
-                    status(`${shouldPatch ? "Patching and signing" : "Signing"} ${id}…`);
+                    status("Signing " + id + "…");
                     entries.push(
                         await signCode(bundle.executable, memory, identity, parents, {
                             id,
                             info,
                             resources: manifest,
-                            profile,
-                            patch: shouldPatch
+                            profile
                         })
                     );
                 } finally {

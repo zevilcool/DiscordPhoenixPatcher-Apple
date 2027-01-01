@@ -2,13 +2,8 @@
 import DesktopDownload from "../components/DesktopDownload.svelte";
 import DetailsCard from "../components/DetailsCard.svelte";
 import DownloadForm from "../components/DownloadForm.svelte";
+import IosAutomatic from "../components/IosAutomatic.svelte";
 import IosDownload from "../components/IosDownload.svelte";
-
-interface Props {
-    staticSite?: boolean;
-}
-
-const { staticSite = false } = Astro.props;
 ---
 
 <!doctype html>
@@ -25,7 +20,55 @@ const { staticSite = false } = Astro.props;
             <a href="https://github.com/zevilcool/DiscordPhoenixPatcher-Apple">Source code</a>
         </header>
         <main>
-            <DetailsCard title="Run locally" description="Setup and command line instructions" filled>
+            <div class="main">
+                <fieldset class="platform-picker">
+                    <legend class="visually-hidden">Choose a platform</legend>
+                    <input class="visually-hidden" type="radio" name="platform" id="desktop" checked />
+                    <label for="desktop" id="desktop-label">
+                        Windows / Linux
+                    </label>
+                    <input class="visually-hidden" type="radio" name="platform" id="macos" />
+                    <label for="macos" id="macos-label">
+                        macOS
+                    </label>
+                    <input class="visually-hidden" type="radio" name="platform" id="android" />
+                    <label for="android" id="android-label">
+                        Android
+                    </label>
+                    <input class="visually-hidden" type="radio" name="platform" id="ios" />
+                    <label for="ios" id="ios-label">
+                        iOS
+                    </label>
+                </fieldset>
+                <section id="desktop-panel" aria-labelledby="desktop-label">
+                    <DesktopDownload client:load />
+                </section>
+                <section id="macos-panel" aria-labelledby="macos-label">
+                    <DesktopDownload mac client:load />
+                </section>
+                <section id="android-panel" aria-labelledby="android-label">
+                    <h2>Get Phoenix for Android</h2>
+                    <p>
+                        The website fetches the app’s parts, merges them, patches Phoenix and signs your APK. Keep this
+                        tab open, then open the finished APK to install it.
+                    </p>
+                    <DownloadForm client:load />
+                </section>
+                <section id="ios-panel" aria-labelledby="ios-label">
+                    <IosAutomatic client:load />
+                    <DetailsCard
+                        title="Advanced: I already have an IPA"
+                        description="Check, patch or sign your own app"
+                    >
+                        <p>
+                            Choose an unencrypted IPA you’re authorized to test. Your files stay on this device.
+                            Installation requires your team’s supported signing and distribution method.
+                        </p>
+                        <IosDownload client:load />
+                    </DetailsCard>
+                </section>
+            </div>
+            <DetailsCard title="Command line tools (optional)" description="For developers and offline builds" filled>
                 <ol class="setup-steps">
                     <li>
                         Install <a href="https://nodejs.org/en/download">Node.js 24 or newer</a>
@@ -86,45 +129,6 @@ const { staticSite = false } = Astro.props;
                     </p>
                 </section>
             </DetailsCard>
-            <div class="main">
-                <fieldset class="platform-picker">
-                    <legend class="visually-hidden">Choose a platform</legend>
-                    <input class="visually-hidden" type="radio" name="platform" id="desktop" checked />
-                    <label for="desktop" id="desktop-label">
-                        Windows / Linux
-                    </label>
-                    <input class="visually-hidden" type="radio" name="platform" id="macos" />
-                    <label for="macos" id="macos-label">
-                        macOS
-                    </label>
-                    <input class="visually-hidden" type="radio" name="platform" id="android" />
-                    <label for="android" id="android-label">
-                        Android
-                    </label>
-                    <input class="visually-hidden" type="radio" name="platform" id="ios" />
-                    <label for="ios" id="ios-label">
-                        iOS
-                    </label>
-                </fieldset>
-                <section id="desktop-panel" aria-labelledby="desktop-label">
-                    <DesktopDownload {staticSite} client:load />
-                </section>
-                <section id="macos-panel" aria-labelledby="macos-label">
-                    <DesktopDownload mac {staticSite} client:load />
-                </section>
-                <section id="android-panel" aria-labelledby="android-label">
-                    <p>Download and patch the latest Discord Alpha APK from the Google Play Store.</p>
-                    <DownloadForm {staticSite} client:load />
-                </section>
-                <section id="ios-panel" aria-labelledby="ios-label">
-                    <h2>Patch and sign on iPhone</h2>
-                    <p>
-                        Choose an unencrypted IPA you’re authorized to test. Your files stay on this device. Signing is
-                        optional and installation is a separate step.
-                    </p>
-                    <IosDownload client:load />
-                </section>
-            </div>
         </main>
     </body>
 </html>
@@ -137,6 +141,10 @@ const { staticSite = false } = Astro.props;
     const platform = location.hash.slice(1) || detectPlatform(navigator);
     const radio = document.getElementById(platform);
     if (selected?.defaultChecked && radio instanceof HTMLInputElement && picker?.contains(radio)) radio.checked = true;
+    picker?.addEventListener("change", event => {
+        if (event.target instanceof HTMLInputElement && event.target.checked)
+            history.replaceState(null, "", "#" + event.target.id);
+    });
 </script>
 
 <style>
@@ -183,11 +191,6 @@ const { staticSite = false } = Astro.props;
 
     h3 {
         margin-top: 0;
-    }
-
-    h2 {
-        margin: 0 0 0.45rem;
-        font-size: 1.25rem;
     }
 
     header a {
@@ -242,6 +245,11 @@ const { staticSite = false } = Astro.props;
         border: 1px solid var(--border);
         border-radius: 0.875rem;
         background: var(--surface);
+    }
+
+    #ios-panel {
+        display: grid;
+        gap: 1.5rem;
     }
 
     .platform-picker {

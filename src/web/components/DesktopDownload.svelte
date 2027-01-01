@@ -8,7 +8,7 @@
     import DetailsCard from "./DetailsCard.svelte";
     import VesktopDownload from "./VesktopDownload.svelte";
 
-    const { mac = false, staticSite = false }: { mac?: boolean; staticSite?: boolean } = $props();
+    const { mac = false }: { mac?: boolean } = $props();
     let client = $state("phoenix");
     let platform = $state<DesktopRequest["platform"]>("linux");
     let arch = $state<DesktopRequest["arch"]>("x64");
@@ -16,6 +16,7 @@
     let edited = false;
     let experiments = $state(true);
     let status = $state("");
+    let completed = $state(0);
     let error = $state("");
     let warnings = $state<string[]>([]);
     let download = $state<{ url: string; filename: string }>();
@@ -37,6 +38,7 @@
         worker?.terminate();
         worker = undefined;
         status = "";
+        completed = 0;
     }
 
     function reset() {
@@ -51,14 +53,17 @@
 
     function submit(event: SubmitEvent) {
         event.preventDefault();
-        if (worker || client !== "phoenix" || staticSite) return;
+        if (worker || client !== "phoenix") return;
         reset();
         status = "Downloading the desktop app…";
         try {
             worker = new Worker(new URL("../workers/desktop.worker.ts", import.meta.url), { type: "module" });
+            const task = worker;
             worker.onmessage = ({ data }: MessageEvent<DesktopMessage>) => {
+                if (task !== worker) return;
                 if ("status" in data) {
                     status = data.status;
+                    completed = data.completed ?? 0;
                     return;
                 }
                 if ("warning" in data) {
@@ -73,6 +78,7 @@
                 download = saveDownload(data.zip, data.filename);
             };
             worker.onerror = event => {
+                if (task !== worker) return;
                 error = event.message || "The desktop download worker stopped.";
                 finish();
             };
@@ -182,40 +188,27 @@
             {/if}
         {:else}
             <div>
-                <p>
-                    Once you downloaded the zip, extract it to a place you can easily access. Make sure to keep all
-                    files together!
-                </p>
+                <p>Extract the downloaded ZIP and keep its files together. No source code or build tools are needed.</p>
                 <p>
                     Run the app by opening
                     <strong>
                         {#if platform === "win"}
-                            DiscordDevelopment.exe
+                            Discord.exe or DiscordDevelopment.exe
                         {:else}
-                            DiscordDevelopment
+                            bin/discord-phoenix (older builds: bin/DiscordDevelopment)
                         {/if}
                     </strong>
                 </p>
             </div>
         {/if}
-        {#if staticSite}
-            <p>Build Phoenix on your computer. Download the source and install dependencies using Run locally above.</p>
-            <code
-                >node scripts/patchDesktop.ts --platform {mac ? "osx" : platform} --architecture {arch}{mac && original
-                    ? " --original"
-                    : ""}{!experiments ? " --no-experiments" : ""}</code
-            >
-        {:else}
-            <button type="submit" disabled={!!status}
-                >{mac
-                    ? original
-                        ? "Download original macOS ZIP"
-                        : "Build patched macOS ZIP"
-                    : "Build patched desktop ZIP"}</button
-            >
-        {/if}
+        <button type="submit" disabled={!!status}
+            >{mac && original ? "Download original macOS ZIP" : "Download and patch ZIP"}</button
+        >
         {#if status}
-            <small role="status">{status}</small>
+            <small role="status"
+                >{status}{completed ? " · " + (completed / 1_000_000).toFixed(0) + " MB processed" : ""}</small
+            >
+            <button type="button" onclick={finish}>Cancel</button>
         {/if}
         {#if error}
             <small role="alert">{error}</small>
@@ -225,12 +218,24 @@
         {/each}
         {#if download}
             <a href={download.url} download={download.filename}>Save {download.filename}</a>
+            {#if mac}
+                <p>
+                    Extract the ZIP and move the included app to Applications. Open the app from there. A patched app
+                    needs a valid local signature before macOS can run it.
+                </p>
+            {/if}
         {/if}
         {#if mac}
-            <DetailsCard title="Verify the extracted app">
-                <p>Run this from the project folder on a Mac, replacing the path with the extracted app’s location.</p>
-                <code>pnpm inspect-mac "/path/to/Discord Development.app"</code>
-                <p>If macOS blocks the patched app, keep Gatekeeper enabled and use the signed original build.</p>
+            <DetailsCard title="macOS signing">
+                <p>
+                    The ZIP contains an app bundle, ready to extract. The original option preserves Discord’s signature
+                    and account restrictions. The patched option changes the executable and invalidates that signature,
+                    so macOS may refuse it until it is re-signed on a Mac.
+                </p>
+                <p>
+                    Keep Gatekeeper enabled. Installation and launch of the patched app still need verification on a
+                    Mac.
+                </p>
             </DetailsCard>
         {/if}
     {/if}
