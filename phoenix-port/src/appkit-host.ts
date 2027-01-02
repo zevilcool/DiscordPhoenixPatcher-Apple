@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -114,5 +114,5 @@ async function main() {
     for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, stop);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+if (process.argv[1] && await realpath(process.argv[1]) === fileURLToPath(import.meta.url))
     void main().catch(() => { process.stderr.write("Draft host could not start.\n"); process.exitCode = 1; });

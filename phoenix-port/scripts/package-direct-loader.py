@@ -56,6 +56,8 @@ def package(output, ci_evidence):
             shutil.copyfile(ROOT / source, path)
             path.chmod(0o755 if target.endswith((".command", ".sh")) or target == "native-payload/node" else 0o644)
             hashes[target] = digest(path)
+        shutil.copyfile(destination / "README.md", destination / "DIRECT-LOADER.md")
+        hashes["DIRECT-LOADER.md"] = digest(destination / "DIRECT-LOADER.md")
         (destination / "MACOS-CI.json").write_text(json.dumps(evidence, indent=2) + "\n")
         hashes["MACOS-CI.json"] = digest(destination / "MACOS-CI.json")
         (destination / "SOURCE-MANIFEST.json").write_text(json.dumps({

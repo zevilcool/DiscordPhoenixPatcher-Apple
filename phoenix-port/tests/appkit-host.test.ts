@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -38,7 +38,9 @@ test("the draft host runs the real three-plugin pipeline and persists only suppo
 
 test("the installed stdio entrypoint works without JIT and returns private bounded errors", async () => {
     const directory = await mkdtemp(join(tmpdir(), "vp-stdio-test-"));
-    const child = spawn(process.execPath, ["--jitless", new URL("../dist/appkit-host.js", import.meta.url).pathname, join(directory, "settings.json")], { stdio: ["pipe", "pipe", "pipe"] });
+    const entry = join(directory, "host-alias.js");
+    await symlink(new URL("../dist/appkit-host.js", import.meta.url), entry);
+    const child = spawn(process.execPath, ["--jitless", entry, join(directory, "settings.json")], { stdio: ["pipe", "pipe", "pipe"] });
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
     const session = "appkit-stdio-session";
     async function request(id: string, op: string, fields = {}) {
