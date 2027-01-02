@@ -111,6 +111,11 @@
                 Save the file, then import it into ESign using the pinned guide below, or choose another signing method.
                 This download is not signed for your device yet.
             </p>
+            <p>
+                Push notifications after re-signing are unverified. See <a href="#ios-notifications"
+                    >notification help</a
+                > before installing.
+            </p>
         </section>
     {/if}
     <IosInstallSteps />

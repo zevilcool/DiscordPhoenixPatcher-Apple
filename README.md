@@ -116,6 +116,14 @@ You need ESign already installed, a valid .p12 signing identity, its password an
 
 See the [ESign developer’s website](https://esign.yyyue.xyz/) and [Apple’s instructions for your organization’s enterprise apps](https://support.apple.com/en-us/118254). Actual Phoenix installation and launch through ESign remain untested on a physical iPhone.
 
+#### Push notifications after signing
+
+Push delivery in the re-signed iOS build is **unverified**. The pinned source and patched IPA both retain the production `aps-environment` entitlement and `NotificationService` extension. Re-signing with ESign, Safari, SideStore or another installer can change the app’s Apple identity or push environment. APNs also authenticates the app provider’s server for its team and topic; a paid signing certificate or the original Bundle ID alone does not restore Discord’s push service. This patcher has no access to Discord’s APNs provider credentials.
+
+The Safari signer preserves authorized push entitlements and stops with a specific error if the supplied profile cannot authorize one requested by the source app. Its result reports the final push environment, identity or environment changes, and unverified delivery. Missing source entitlements are not silently added. These checks do not establish receipt of a notification on an iPhone. The pinned ESign guide includes the same limitation and notification troubleshooting.
+
+Enable Allow Notifications for the installed app in iPhone Settings → Notifications, check Focus, Scheduled Summary and Discord’s mute settings, then test an incoming direct message with Phoenix in the background and desktop Discord inactive. Keep the notification extension and original Bundle ID when your signing files support them. For reliable alerts during testing, use App Store Discord. See [Apple’s APNs identity requirements](https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns) and [Discord’s notification settings](https://support.discord.com/hc/en-us/articles/218892547--Mobile-Notifications-Settings-101).
+
 #### Other free signing methods
 
 Check **Settings → General → About → iOS Version** first. [SideInstaller’s documented free setup](https://sideinstaller.net/install.html) needs **iOS or iPadOS 27 or newer**, Wi-Fi and a free Apple account for first-time installation entirely on the phone. No paid signing membership is needed. The website includes this guide below the pinned ESign tutorial.

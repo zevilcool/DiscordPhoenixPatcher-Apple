@@ -139,7 +139,8 @@ import IosDownload from "../components/IosDownload.svelte";
     const picker = document.querySelector<HTMLFieldSetElement>(".platform-picker");
     const selected = picker?.querySelector<HTMLInputElement>("input:checked");
     const anchor = location.hash.slice(1);
-    const platform = (anchor === "ios-esign-guide" ? "ios" : anchor) || detectPlatform(navigator);
+    const platform =
+        (["ios-esign-guide", "ios-notifications"].includes(anchor) ? "ios" : anchor) || detectPlatform(navigator);
     const radio = document.getElementById(platform);
     if (selected?.defaultChecked && radio instanceof HTMLInputElement && picker?.contains(radio)) radio.checked = true;
     picker?.addEventListener("change", event => {

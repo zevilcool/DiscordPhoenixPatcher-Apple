@@ -347,6 +347,12 @@ try {
         assert.equal(result.signature.enterprise, enterprise);
         assert.equal(result.signature.deviceChecked, !enterprise);
         assert.ok(result.signature.expires > Date.now());
+        assert.deepEqual(result.signature.notifications, {
+            environment: variant === "dist" || enterprise ? "production" : "development",
+            identityChanged: true,
+            environmentChanged: variant !== "dist" && !enterprise,
+            deliveryVerified: false
+        });
         const expectedExecutables = variant === "inferred-bundles" ? 6 : 4;
         assert.equal(result.report.extensions, variant === "inferred-bundles" ? 3 : 1);
         const verified = await verifyIpa(result.blob, temporary, rootCA.pem, expectedExecutables);

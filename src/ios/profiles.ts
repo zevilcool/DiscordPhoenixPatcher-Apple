@@ -188,6 +188,11 @@ export function signingEntitlements(profile: Profile, id: string, existing: Uint
     }
     for (const [key, value] of Object.entries(result)) {
         if (!Object.hasOwn(profile.allowed, key) || !permits(profile.allowed[key], value)) {
+            if (key === "aps-environment") {
+                throw new Error(
+                    `The profile for ${id} does not authorize push notifications (aps-environment). Use a matching profile with Push Notifications enabled. Removing this entitlement prevents APNs registration; signing alone cannot restore the app provider’s push delivery.`
+                );
+            }
             throw new Error(`The profile for ${id} does not authorize the requested ${key} entitlement.`);
         }
     }

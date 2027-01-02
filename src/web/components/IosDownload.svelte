@@ -303,12 +303,39 @@
                               ? "In every device-restricted profile"
                               : "Not checked"}
                     </dd>
+                    <dt>Push entitlement</dt>
+                    <dd>{signature.notifications.environment ?? "Not present"}</dd>
+                    <dt>Push delivery</dt>
+                    <dd>Unverified</dd>
                 {/if}
             </dl>
             {#if signature}
                 <p>
                     Code signatures checked locally. Use your team’s installation method to put the app on your iPhone.
                 </p>
+                {#if !signature.notifications.environment}
+                    <p class="warning">
+                        The app has no push entitlement and cannot register for Apple push notifications. This signer
+                        does not add capabilities missing from the source app.
+                    </p>
+                {:else if signature.notifications.identityChanged}
+                    <p class="warning">
+                        Signing changed the app’s Apple identity. Its original provider’s push service may no longer
+                        deliver notifications. A push entitlement or paid certificate alone does not restore that
+                        service.
+                    </p>
+                {/if}
+                {#if signature.notifications.environmentChanged}
+                    <p class="warning">
+                        The profile changed the push environment. The app provider’s server must use that same
+                        environment.
+                    </p>
+                {/if}
+                <small
+                    >Push delivery needs a test on the installed app. See <a href="#ios-notifications"
+                        >notification help</a
+                    >.</small
+                >
             {:else if patch}
                 <p class="warning">
                     Sign this IPA before installing it. To do that here, turn on “Sign on this device” above.

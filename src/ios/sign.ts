@@ -5,6 +5,7 @@ import { type Bytes, streamBytes } from "../shared/binary.ts";
 import { type Entry, compressFile, pack, storeBytes } from "../shared/zip.ts";
 import { ipaPatchTargets, patchExecutable, withIpa } from "./archive.ts";
 import { type Bundle, signingBundles } from "./bundles.ts";
+import { notificationReport, type PushNotificationReport } from "./notifications.ts";
 import { type Profile, readProfile, selectProfiles, signingEntitlements } from "./profiles.ts";
 import { patchIosStartup } from "./startup.ts";
 import init, { Executable, Identity, Resources, verify_profile } from "./wasm/ios_signing.js";
@@ -21,6 +22,7 @@ export interface SignatureReport {
     enterprise: boolean;
     expires: number;
     deviceChecked: boolean;
+    notifications: PushNotificationReport;
 }
 
 interface Seal {
@@ -139,16 +141,18 @@ async function signCode(
         const existing = signature?.length ? code.entitlements(signature.offset) : empty;
         if (!bundle?.profile && existing.length) throw new Error("Libraries with entitlements are unsupported.");
         const xml = bundle?.profile ? signingEntitlements(bundle.profile, id, existing) : empty;
+        const notifications = notificationReport(existing, xml);
         status("Signing " + id + "…");
         const length = code.sign(identity, id, bundle?.info ?? empty, bundle?.resources ?? empty, xml);
         for (const { root, resources } of parents) code.seal(resources, entry.filename.slice(root.length));
         status("Compressing " + id + "…");
         // Keep the WASM buffer alive until compression finishes. Allocations can detach older views.
-        return await compressFile(
+        const packed = await compressFile(
             entry.filename,
             streamBytes(new Uint8Array(memory.buffer, code.address(), length)),
             0o100755
         );
+        return { entry: packed, notifications };
     } finally {
         code.free();
     }
@@ -187,15 +191,22 @@ export async function signIpa(
                 }
             }
             const entries: Entry[] = [];
-            async function signBundle(bundle: Bundle, parents: Seal[]) {
+            async function signBundle(bundle: Bundle, parents: Seal[]): Promise<PushNotificationReport> {
                 const resources = new Resources();
                 const seals = [...parents, { root: bundle.root, resources }];
                 try {
                     for (const child of bundle.children) await signBundle(child, seals);
                     for (const library of bundle.libraries) {
-                        entries.push(
-                            await signCode(library, memory, identity, seals, status, undefined, patches.get(library))
+                        const signed = await signCode(
+                            library,
+                            memory,
+                            identity,
+                            seals,
+                            status,
+                            undefined,
+                            patches.get(library)
                         );
+                        entries.push(signed.entry);
                     }
                     const { root, id, info } = bundle;
                     const profile = bundle.framework ? undefined : selected.get(id);
@@ -207,22 +218,22 @@ export async function signIpa(
                     }
                     const manifest = new Uint8Array(resources.build());
                     entries.push(metadata(root + "_CodeSignature/CodeResources", manifest, parents));
-                    entries.push(
-                        await signCode(
-                            bundle.executable,
-                            memory,
-                            identity,
-                            parents,
-                            status,
-                            { id, info, resources: manifest, profile },
-                            patches.get(bundle.executable)
-                        )
+                    const signed = await signCode(
+                        bundle.executable,
+                        memory,
+                        identity,
+                        parents,
+                        status,
+                        { id, info, resources: manifest, profile },
+                        patches.get(bundle.executable)
                     );
+                    entries.push(signed.entry);
+                    return signed.notifications;
                 } finally {
                     resources.free();
                 }
             }
-            await signBundle(main, []);
+            const notifications = await signBundle(main, []);
             status("Packaging the signed IPA…");
             const { files: body, directory, end } = pack(entries);
             const blob = new Blob([body, directory, end], { type: "application/octet-stream" });
@@ -233,7 +244,8 @@ export async function signIpa(
                 development: identity.development,
                 enterprise,
                 expires,
-                deviceChecked: !!options.device.trim() && !enterprise
+                deviceChecked: !!options.device.trim() && !enterprise,
+                notifications
             };
             return { blob, report, signature };
         });

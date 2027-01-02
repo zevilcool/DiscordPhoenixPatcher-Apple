@@ -45,6 +45,53 @@
             method, then open Discord Phoenix.
         </li>
     </ol>
+    <aside id="ios-notifications" aria-labelledby="ios-notifications-title">
+        <h4 id="ios-notifications-title">Not receiving notifications?</h4>
+        <p>
+            Re-signing Phoenix in ESign, Safari or another installer can interrupt Discord’s push service. Apple checks
+            the signed app identity, push environment and the credentials used by the app provider’s server. A paid
+            certificate or an unchanged Bundle ID alone does not restore delivery. Push on this re-signed build is
+            unverified.
+        </p>
+        <ol>
+            <li>
+                In iPhone Settings → Notifications, select the installed app and enable <strong
+                    >Allow Notifications</strong
+                >. Check Focus and Scheduled Summary too.
+            </li>
+            <li>
+                Check Discord’s in-app notification settings and whether the server, channel or conversation is muted.
+            </li>
+            <li>
+                Put Phoenix in the background without swiping it closed, lock the phone, and test an incoming direct
+                message while Discord on your computer is inactive.
+            </li>
+            <li>
+                If your signing files authorize them, retain the original Bundle ID, push entitlement and
+                NotificationService extension. Safari reports the final push environment and changes to the source
+                identity after signing.
+            </li>
+        </ol>
+        <p>
+            The patcher retains the source IPA’s notification extension and push entitlement. If your profile does not
+            authorize push, the Safari signer stops instead of removing that entitlement. Keeping it still needs the app
+            provider’s matching APNs service; this website cannot supply Discord’s provider credentials.
+        </p>
+        <p>Use App Store Discord if you need reliable push notifications while this build is being tested.</p>
+        <p>
+            <a
+                href="https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns"
+                target="_blank"
+                rel="noopener noreferrer">Apple’s APNs identity requirements</a
+            >
+            ·
+            <a
+                href="https://support.discord.com/hc/en-us/articles/218892547--Mobile-Notifications-Settings-101"
+                target="_blank"
+                rel="noopener noreferrer">Discord notification settings</a
+            >
+        </p>
+    </aside>
     <aside aria-labelledby="ios-thinning-error-title">
         <h4 id="ios-thinning-error-title">SideInstaller says DeviceNotSupportedByThinning?</h4>
         <p>

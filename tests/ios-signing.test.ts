@@ -7,6 +7,7 @@ import { build, buildBinary, parse, type PlistValue } from "plist";
 
 import { withIpa } from "../src/ios/archive.ts";
 import { signingBundles } from "../src/ios/bundles.ts";
+import { notificationReport } from "../src/ios/notifications.ts";
 import { readProfile, selectProfiles, signingEntitlements, type SigningCertificate } from "../src/ios/profiles.ts";
 import init, { Executable, Identity, Resources, verify_profile } from "../src/ios/wasm/ios_signing.js";
 import { utf8 } from "../src/shared/binary.ts";
@@ -221,6 +222,71 @@ test("preserves authorized capabilities and only adjusts identity, default keych
             /does not authorize/
         );
     }
+});
+
+test("reports changed push identity and environment without claiming notification delivery", () => {
+    const existing = utf8.encode(
+        build({
+            "application-identifier": "ORIGINAL.org.example.Test",
+            "com.apple.developer.team-identifier": "ORIGINAL",
+            "aps-environment": "production"
+        })
+    );
+    const signed = signingEntitlements(profile(), "org.example.Test", existing);
+    assert.deepEqual(notificationReport(existing, signed), {
+        environment: "development",
+        identityChanged: true,
+        environmentChanged: true,
+        deliveryVerified: false
+    });
+    const production = signingEntitlements(enterpriseProfile(), "org.example.Test", existing);
+    assert.deepEqual(notificationReport(existing, production), {
+        environment: "production",
+        identityChanged: true,
+        environmentChanged: false,
+        deliveryVerified: false
+    });
+    assert.deepEqual(notificationReport(production, production), {
+        environment: "production",
+        identityChanged: false,
+        environmentChanged: false,
+        deliveryVerified: false
+    });
+});
+
+test("reports missing push entitlements and incomplete source identity without inventing support", () => {
+    const empty = new Uint8Array();
+    const signed = signingEntitlements(profile(), "org.example.Test", empty);
+    assert.deepEqual(notificationReport(empty, signed), {
+        environment: null,
+        identityChanged: null,
+        environmentChanged: null,
+        deliveryVerified: false
+    });
+    const production = utf8.encode(build({ "aps-environment": "production" }));
+    assert.equal(notificationReport(production, signed).environmentChanged, true);
+    const partial = utf8.encode(build({ "application-identifier": "OTHER.org.example.Test" }));
+    assert.equal(notificationReport(partial, signed).identityChanged, true);
+    assert.equal(notificationReport(signed, partial).identityChanged, true);
+    const samePrefixOtherTeam = utf8.encode(
+        build({
+            "application-identifier": "EXAMPLE123.org.example.Test",
+            "com.apple.developer.team-identifier": "OTHER"
+        })
+    );
+    assert.equal(notificationReport(signed, samePrefixOtherTeam).identityChanged, true);
+});
+
+test("rejects a profile without push authorization instead of dropping the source entitlement", () => {
+    const { ["aps-environment"]: _, ...withoutPush } = allowed;
+    const original = utf8.encode(build({ "aps-environment": "production" }));
+    const before = original.slice();
+    const current = profile({ Entitlements: withoutPush });
+    assert.throws(
+        () => signingEntitlements(current, "org.example.Test", original),
+        /does not authorize push notifications/
+    );
+    assert.deepEqual(original, before);
 });
 
 test("checks nested entitlement dictionaries, arrays, data and dates without granting extra values", () => {
