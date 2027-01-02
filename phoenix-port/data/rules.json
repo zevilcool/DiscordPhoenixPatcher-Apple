@@ -1,0 +1,8 @@
+{
+    "providers": {
+        "phoenixFallback": {
+            "urlPattern": "^https?://",
+            "rules": ["utm_[a-z_]+", "fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid"]
+        }
+    }
+}

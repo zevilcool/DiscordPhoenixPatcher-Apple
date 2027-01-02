@@ -1,0 +1,133 @@
+{
+    "schemaVersion": 1,
+    "denominator": 167,
+    "target": 92,
+    "platform": "macos-arm64",
+    "ui": "exact-plugin-surfaces",
+    "validation": "mac-tester",
+    "missingFeatures": "implement-or-block",
+    "groups": [
+        {
+            "id": "existing",
+            "directories": [
+                "clearURLs",
+                "noReplyMention",
+                "sendTimestamps",
+                "unindent",
+                "textReplace"
+            ]
+        },
+        {
+            "id": "composer",
+            "directories": [
+                "silentTyping",
+                "silentMessageToggle",
+                "characterCounter",
+                "anonymiseFileNames",
+                "previewMessage",
+                "customCommands",
+                "quickReply",
+                "messageClickActions",
+                "quickMention",
+                "noMaskedUrlPaste",
+                "betterUploadButton",
+                "gifPaste",
+                "stickerPaste",
+                "addAttachments"
+            ]
+        },
+        {
+            "id": "menus",
+            "directories": [
+                "copyEmojiMarkdown",
+                "copyUserURLs",
+                "viewRaw",
+                "viewIcons",
+                "serverInfo",
+                "permissionsViewer",
+                "betterRoleContext",
+                "reverseImageSearch",
+                "replaceGoogleSearch",
+                "unsuppressEmbeds",
+                "fullSearchContext",
+                "copyFileContents",
+                "directFileDownload.desktop",
+                "voiceDownload",
+                "openInApp"
+            ]
+        },
+        {
+            "id": "presentation",
+            "directories": [
+                "imageFilename",
+                "imageLink",
+                "noMosaic",
+                "blurNsfw",
+                "fixImagesQuality",
+                "replyTimestamp",
+                "showTimeoutDuration",
+                "showAllMessageButtons",
+                "moreQuickReactions",
+                "hideAttachments",
+                "mentionAvatars",
+                "roleColorEverywhere",
+                "showMeYourName",
+                "ircColors",
+                "platformIndicators",
+                "userVoiceShow",
+                "whoReacted",
+                "showConnections",
+                "alwaysExpandRoles",
+                "forceOwnerCrown",
+                "noProfileThemes",
+                "colorSighted",
+                "fixCodeblockGap",
+                "dontRoundMyTimestamps",
+                "betterRoleDot"
+            ]
+        },
+        {
+            "id": "organization",
+            "directories": [
+                "keepCurrentChannel",
+                "overrideForumDefaults",
+                "plainFolderIcon",
+                "mutedServersActivityBadge",
+                "readAllNotificationsButton",
+                "serverListIndicators",
+                "memberCount",
+                "sortFriendRequests",
+                "relationshipNotifier",
+                "newGuildSettings",
+                "onePingPerDM",
+                "noPendingCount",
+                "pinDms",
+                "jumpToTop",
+                "betterFolders",
+                "noBlockedMessages",
+                "noUnblockToJump",
+                "notificationVolume",
+                "messageLatency",
+                "vencordToolbox"
+            ]
+        },
+        {
+            "id": "state",
+            "directories": [
+                "typingIndicator",
+                "typingTweaks",
+                "noTypingAnimation",
+                "favEmojiFirst",
+                "noServerEmojis",
+                "betterGifPicker",
+                "greetStickerPicker",
+                "noF1",
+                "gameActivityToggle",
+                "ignoreActivities",
+                "customIdle",
+                "streamerModeOnStream",
+                "callTimer"
+            ]
+        }
+    ]
+}

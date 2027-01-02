@@ -1,0 +1,26 @@
+{
+    "license": "GPL-3.0-or-later",
+    "vencord": {
+        "repository": "https://github.com/Vendicated/Vencord",
+        "commit": "39263b01c71bc93d0c31dab5df4d28dfc99f29aa",
+        "files": {
+            "src/plugins/clearURLs/index.ts": "07019c368149904fe418a0e82531a68e17833b1eee42b9b1e749feb2ed1a8557",
+            "src/plugins/noReplyMention/index.tsx": "1899ee31ddd282ed5edca1f247db8459b097e72c475fa7670837ef9e5bd3c02d",
+            "src/plugins/sendTimestamps/index.tsx": "4cb135f1311c99a6b5530b2ce5d0a40d1afddbb5990a36e1956bf842a04a242a",
+            "src/plugins/unindent/index.ts": "56f9451832bb5a0f2f7c5296e81d16fd600418e71480d25773a326a6563a91a7",
+            "src/plugins/textReplace/index.tsx": "d1c6968ba65c3d03a94a44c47de7500757693569b63b366b521b895aaa52a141",
+            "src/plugins/silentTyping/index.tsx": "406bbdc2f92d3303ede55b504e40f002420e193b1dd81352ccc8328c4d7cb27a",
+            "src/plugins/silentMessageToggle/index.tsx": "b0908d437be1e5e7e18586f18f35f3a46b4ec8266a25ef4c8ac9b4b24b841736",
+            "src/plugins/anonymiseFileNames/index.tsx": "473d0ca0b01722f4d8766a9749d3b805f01fd1d27f4831018e7063f928a442a8",
+            "src/plugins/characterCounter/index.tsx": "b79783bcb4384a2d5fca086a870b9b3e7d563d1167ad4eff034cc27077fc9255"
+        }
+    },
+    "phoenix": {
+        "version": "2.0.102043",
+        "bundleId": "com.hnc.DiscordDevelopment",
+        "arch": "arm64",
+        "minimumMacOS": "13.0",
+        "executableSHA256": "4b9163c7d778e63e56549e892d70b982886a978c10c50ce1d4854ee043297437",
+        "nativeHooksVerified": false
+    }
+}

@@ -1,0 +1,52 @@
+{
+    "schemaVersion": 1,
+    "fixtureSHA256": "4b9163c7d778e63e56549e892d70b982886a978c10c50ce1d4854ee043297437",
+    "purpose": "Observation candidates only; no callable ABI or semantic hook is established",
+    "candidates": [
+        {
+            "address": 4397645588,
+            "offset": 102678292,
+            "size": 9436,
+            "sha256": "0b3da37d1e1ad97709c1e50b4530be19a42fbb1ccd8d766682e4c912bd9aae73",
+            "anchors": [
+                "edit-field-ui"
+            ]
+        },
+        {
+            "address": 4495549688,
+            "offset": 200582392,
+            "size": 348,
+            "sha256": "0e5354f2013c5cb8b1701fbac633abf96288bba7aef68753005b892eddf5162a",
+            "anchors": [
+                "reply-mention-field"
+            ]
+        },
+        {
+            "address": 4495550388,
+            "offset": 200583092,
+            "size": 272,
+            "sha256": "af49a0a8fe5974c680565418a61524638ae67d1a76587996edb2841b4e01284e",
+            "anchors": [
+                "reply-ping-off-field"
+            ]
+        },
+        {
+            "address": 4495720768,
+            "offset": 200753472,
+            "size": 1756,
+            "sha256": "8dfec767d2300dd8c68cad380c1dcd1f8cec7083acf25145cf0be1a92a628940",
+            "anchors": [
+                "reply-mention-field"
+            ]
+        },
+        {
+            "address": 4495727168,
+            "offset": 200759872,
+            "size": 1792,
+            "sha256": "5c4992d8ae80514f2f1083787e975ce19d44c33b21e913ee5a99a268baaed010",
+            "anchors": [
+                "reply-ping-off-field"
+            ]
+        }
+    ]
+}

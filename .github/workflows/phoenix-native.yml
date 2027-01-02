@@ -1,0 +1,22 @@
+name: Phoenix native integration
+on:
+  push:
+    branches: [phoenix-native-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  appkit:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+      - name: Install portable development tools
+        run: npm install --ignore-scripts --prefix phoenix-port
+      - name: Plugin host regression tests
+        run: npm test --prefix phoenix-port
+      - name: AppKit draft adapter and ARM64 library
+        run: bash phoenix-port/scripts/test-appkit-mac.sh

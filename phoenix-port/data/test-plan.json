@@ -1,0 +1,23 @@
+{
+    "schemaVersion": 1,
+    "plugins": {
+        "ClearURLs": [
+            ["plugins.test.ts", "ClearURLs matches upstream across send/edit and URL edge cases"],
+            ["plugins.test.ts", "ClearURLs retains upstream exceptions and raw-rule behavior"]
+        ],
+        "NoReplyMention": [
+            ["plugins.test.ts", "NoReplyMention matches all upstream list, role and Shift combinations"],
+            ["plugins.test.ts", "reply initialization preserves a manual mention override"]
+        ],
+        "SendTimestamps": [["plugins.test.ts", "SendTimestamps matches upstream shortcuts including invalid times"]],
+        "Unindent": [["phase-two.test.ts", "Unindent matches upstream for send/edit, tabs, empty and inline codeblocks"]],
+        "TextReplace": [["phase-two.test.ts", "TextReplace retains upstream ordering, flags, guards, captures and exempt channel"]],
+        "SilentTyping": [["medium.test.ts", "SilentTyping matches upstream disabled, enabled and substring exception behavior"]],
+        "SilentMessageToggle": [
+            ["medium.test.ts", "SilentMessageToggle matches the original effect listener and avoids duplicate prefixes"],
+            ["medium.test.ts", "real worker preparation consumes a one-shot toggle only after matching committed acknowledgement"]
+        ],
+        "AnonymiseFileNames": [["medium.test.ts", "AnonymiseFileNames matches upstream modes, extensions and metadata-only mutation"]],
+        "CharacterCounter": [["medium.test.ts", "CharacterCounter matches upstream UTF-16 lengths, selection, limits and color thresholds"]]
+    }
+}

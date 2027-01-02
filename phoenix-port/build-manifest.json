@@ -1,0 +1,7 @@
+{
+    "schemaVersion": 1,
+    "nativeHooksVerified": false,
+    "rulesSHA256": "1476d7862e6898ace9187da0ecee0c9867d927ee30e47c3ed3a80819771c5d59",
+    "catalogSHA256": "c80c3c5d4da5d05e1094b6736f4364c24d7e70f6147b1e4c85368934b9f81b1d",
+    "rulesSource": "Limited first-party tracking-parameter fallback; not the full ClearURLs Rules dataset"
+}

@@ -1,0 +1,30 @@
+{
+    "name": "vencord-phoenix-experimental",
+    "version": "0.0.11",
+    "private": true,
+    "license": "GPL-3.0-or-later",
+    "type": "module",
+    "engines": {
+        "node": ">=24"
+    },
+    "scripts": {
+        "build": "node scripts/build.mjs",
+        "test": "node scripts/build.mjs --dev && node scripts/check-tests.mjs && node --test --test-concurrency=1 --test-timeout=30000 tests/*.test.ts tests/*.test.mjs",
+        "test:all": "node scripts/test-all.mjs",
+        "test:mac": "bash scripts/test-all-mac.sh",
+        "coverage": "node dist/catalog.js --json",
+        "start": "node dist/host.js",
+        "companion": "node dist/companion.js",
+        "package:mac": "node scripts/package-mac.mjs",
+        "package:tester": "node scripts/package-tester.mjs",
+        "package:direct-loader": "python3 scripts/package-direct-loader.py",
+        "gate:mac": "bash scripts/native-gate.sh",
+        "audit:native": "python3 scripts/audit-native.py",
+        "test:audit": "python3 -m unittest discover -s tests -p '*_test.py' -v",
+        "probe:mac": "bash scripts/probe-mac.sh"
+    },
+    "devDependencies": {
+        "@types/node": "24.19.4",
+        "typescript": "6.0.3"
+    }
+}

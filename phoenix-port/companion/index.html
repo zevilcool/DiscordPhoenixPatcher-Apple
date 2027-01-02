@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Vencord Phoenix Companion</title>
+        <link rel="stylesheet" href="/style.css" />
+        <script src="/app.js" defer></script>
+    </head>
+    <body>
+        <main>
+            <header>
+                <p class="eyebrow">VENCORD PHOENIX · DEVELOPMENT</p>
+                <h1>Your plugins, in one place.</h1>
+                <p>Configure the port and preview message changes.</p>
+            </header>
+            <aside id="connection">Connecting to the companion…</aside>
+            <p id="notice" role="status" aria-live="polite"></p>
+            <section>
+                <h2>Plugins</h2>
+                <div id="plugins"></div>
+            </section>
+            <section>
+                <h2>Reply mentions</h2>
+                <label>User IDs<input id="userList" /></label><label>Role IDs<input id="roleList" /></label>
+                <label class="check"
+                    ><input type="checkbox" id="shouldPingListed" />Only ping listed users or roles</label
+                >
+                <label class="check"><input type="checkbox" id="inverseShiftReply" />Invert Shift reply behavior</label>
+                <label class="check"
+                    ><input type="checkbox" id="replaceMessageContents" />Convert timestamp shortcuts</label
+                >
+            </section>
+            <section>
+                <h2>Text replacements</h2>
+                <p>
+                    Each rule needs find, replace and onlyIfIncludes strings. The two lists run in order. Regex rules
+                    run inside the supervised worker.
+                </p>
+                <label
+                    >Simple rules (JSON array)<textarea id="stringRules" rows="5" spellcheck="false"></textarea>
+                </label>
+                <label>Regex rules (JSON array)<textarea id="regexRules" rows="5" spellcheck="false"></textarea></label>
+                <button id="save">Save settings</button>
+                <button id="export" class="secondary">Export settings</button>
+                <label
+                    >Import Vencord or Phoenix JSON<input type="file" id="import" accept=".json,application/json"
+                /></label>
+            </section>
+            <section>
+                <h2>Message preview</h2>
+                <p>Uses saved settings. This preview sends nothing to Discord.</p>
+                <label
+                    >Event<select id="kind">
+                        <option value="preSend">Send</option>
+                        <option value="preEdit">Edit</option>
+                    </select></label
+                >
+                <label>Channel ID<input id="channelId" value="preview" /></label>
+                <label
+                    >Draft<textarea id="draft" rows="5">https://example.com/?utm_source=chat&amp;keep=yes</textarea>
+                </label>
+                <button id="preview">Apply saved plugins</button>
+                <pre id="output" aria-live="polite"></pre>
+            </section>
+            <section>
+                <h2>Timestamp picker</h2>
+                <label>Local date and time<input type="datetime-local" id="date" /></label>
+                <label
+                    >Format<select id="format">
+                        <option value="f">Date and time</option>
+                        <option value="R">Relative</option>
+                        <option value="t">Time</option>
+                        <option value="T">Time with seconds</option>
+                        <option value="d">Short date</option>
+                        <option value="D">Long date</option>
+                        <option value="F">Full date and time</option>
+                    </select></label
+                >
+                <output id="timestamp"></output><button id="copy" class="secondary">Copy timestamp</button>
+            </section>
+            <footer>Experimental port · GPL-3.0-or-later · Native Phoenix integration is unverified.</footer>
+        </main>
+    </body>
+</html>

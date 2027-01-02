@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "kind": "phoenix-client-rollout-gate",
+  "version": "2.0.102043",
+  "architecture": "arm64",
+  "originalExecutableSHA256": "4b9163c7d778e63e56549e892d70b982886a978c10c50ce1d4854ee043297437",
+  "gatePatchedExecutableSHA256": "1148b1eab1f6e207a2f5f15d892aba14742bdbb3868a936756d0f1215050056d",
+  "source": "Existing DiscordPhoenixPatcher patchPhoenixHost implementation",
+  "sourceFiles": {
+    "src/native/host.ts": "75075ea0399ceafc08784d6e2b6f2d472eb751470e65da1c878beb50c6111f51",
+    "src/native/macho.ts": "c077ca9b712072ca74ea03d99d237bde999b4d52cdf2853dd32e919bbff1b055",
+    "src/native/image.ts": "947ed3ec89c91216e444543166d90c45e11a2081eb9e95af7bb66c291e7ee62d",
+    "src/native/references.ts": "66c49698bf3c61003c2ac7f4dd4cf9b158f4bfd9772a4f6930ce521db1fe41c4",
+    "src/shared/binary.ts": "28ada8a3f3d03427993029a84881720b3bf61813f8c09c7b7a49924c60e4fe05"
+  },
+  "patches": [
+    {
+      "offset": 184165008,
+      "before": "ff0307d1f85f18a9",
+      "after": "20008052c0035fd6"
+    },
+    {
+      "offset": 184528824,
+      "before": "ffc302d1fa6706a9",
+      "after": "20008052c0035fd6"
+    }
+  ],
+  "phoenixAccessVerified": false
+}
