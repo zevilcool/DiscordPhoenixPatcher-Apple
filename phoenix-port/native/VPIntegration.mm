@@ -223,9 +223,17 @@ static id FocusedElement(void) {
 }
 @end
 
+static void StartWhenReady(unsigned attempts) {
+    if (!NSApp || !NSApp.mainMenu) {
+        if (attempts) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            StartWhenReady(attempts - 1);
+        });
+        return;
+    }
+    static VPIntegration *integration;
+    if (!integration) { integration = [VPIntegration new]; [integration install]; }
+}
+
 extern "C" void VPStartIntegration(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        static VPIntegration *integration;
-        if (!integration) { integration = [VPIntegration new]; [integration install]; }
-    });
+    dispatch_async(dispatch_get_main_queue(), ^{ StartWhenReady(200); });
 }
