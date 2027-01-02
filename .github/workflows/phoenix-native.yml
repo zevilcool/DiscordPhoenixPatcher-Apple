@@ -18,5 +18,8 @@ jobs:
         run: npm install --ignore-scripts --prefix phoenix-port
       - name: Plugin host regression tests
         run: npm test --prefix phoenix-port
+      - name: Installer, payload and report regression tests
+        working-directory: phoenix-port
+        run: python3 -m unittest discover -s tests -p '*_test.py' -v
       - name: AppKit draft adapter and ARM64 library
         run: bash phoenix-port/scripts/test-appkit-mac.sh

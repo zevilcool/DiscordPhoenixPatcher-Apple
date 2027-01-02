@@ -18,7 +18,7 @@ def digest(path):
     return result.hexdigest()
 
 
-def prepare_native(root, staged, work, run, version, build_id, install_name):
+def validate_payload(root, version):
     payload = root / "native-payload"
     if payload.is_symlink() or not payload.is_dir():
         raise ValueError("Use the complete native integration installer with its bundled runtime")
@@ -56,6 +56,11 @@ def prepare_native(root, staged, work, run, version, build_id, install_name):
         header = stream.read(32)
     if len(header) != 32 or struct.unpack_from("<II", header) != (0xfeedfacf, 0x0100000c) or struct.unpack_from("<I", header, 12)[0] != 2:
         raise ValueError("The bundled runtime is not ARM64 macOS")
+    return payload, manifest
+
+
+def prepare_native(root, staged, work, run, version, build_id, install_name):
+    payload, manifest = validate_payload(root, version)
     resources = staged / "Contents/Resources/VencordPhoenix"
     shutil.copytree(payload / "port", resources)
     shutil.copyfile(payload / "NODE-LICENSE", resources / "NODE-LICENSE")
@@ -75,5 +80,5 @@ def prepare_native(root, staged, work, run, version, build_id, install_name):
     run("/usr/bin/xcrun", ["clang++", "-dynamiclib", *common, "-install_name", install_name, *objects,
         "-framework", "AppKit", "-framework", "Foundation", "-o", library])
     return {"nativeIntegrationIncluded": True, "nativeAdapter": "appkit-plain-draft",
-            "runtimeOriginalSHA256": files["node"], "runtimeVersion": manifest["nodeVersion"],
+            "runtimeOriginalSHA256": manifest["files"]["node"], "runtimeVersion": manifest["nodeVersion"],
             "runtimeJitless": True, "candidatePlugins": ["ClearURLs", "SendTimestamps", "Unindent"]}

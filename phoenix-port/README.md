@@ -3,6 +3,11 @@
 This is the first implementation of the approved macOS Apple silicon port. It
 contains a buildable Node.js plugin host, nine partial Vencord-derived logic ports,
 a local companion settings UI, an Objective-C++ transport harness, and a read-only Mac fixture probe.
+Version 0.0.11 adds an AppKit draft integration candidate with an in-app Vencord
+menu, native settings and a bundled private jitless host for ClearURLs,
+SendTimestamps and Unindent. Use [the native installer and test steps](DIRECT-LOADER.md)
+for this candidate. The standalone harness and portable batch below serve
+development testing. Live Phoenix draft acceptance remains unverified.
 
 The port has no Sunbird dependency. Version 0.0.8 adds a direct native bootstrap
 and a source installer for a separately signed Phoenix copy. The supplied 0.0.9
@@ -15,7 +20,7 @@ adds the existing local rollout-gate patch before re-signing the copy. Its Mac
 report records matching bootstrap startup after a Darwin feature-macro compiler
 fix, now applied to the source. The tester says the app stays open and No Access
 is gone from their current view. Signed-in channel access remains unverified.
-Vencord settings and plugins remain unimplemented in the native loader. See
+That 0.0.10 loader did not implement Vencord settings or plugins. See
 [0.0.10 Mac results](MAC-TEST-RESULTS-0.0.10.md).
 
 Version 0.0.7 fixes standalone Mac bridge signing and distinguishes changed app
@@ -26,10 +31,12 @@ The January 1, 2027 Mac report passes all 45 Node and 12 Python tests and the
 independent signed native bridge test. The original app fixture and live
 Phoenix integration remain blocked. See [Mac test results](MAC-TEST-RESULTS-0.0.7.md).
 
-**The plugin host does not yet modify messages inside Phoenix.** Native send, edit, reply, composition and
-draft ownership hooks have not been identified or verified. Native mode reports
-no capabilities and refuses transformations. Harness mode exercises the port
-without connecting to Discord. Neither mode is a working Phoenix integration.
+The original socket host's native mode reports no capabilities and refuses
+transformations; its harness mode exercises the port without connecting to
+Discord. The new appkit-host is separate and uses documented input methods
+to read and replace a bounded plain-text draft. Native network send, edit and
+reply hooks remain unidentified and unverified. Neither portable tests nor
+AppKit fixture tests establish correct live Phoenix or server-visible behavior.
 
 ## Build and test
 

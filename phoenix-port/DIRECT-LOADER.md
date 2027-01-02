@@ -1,110 +1,125 @@
-# Direct Phoenix loader 0.0.10
+# Vencord Phoenix 0.0.11 — draft integration candidate
 
-Version 0.0.10 combines the direct loader with the existing patcher's local
-Phoenix rollout-gate patch. Versions 0.0.8 and 0.0.9 included the bootstrap without
-changing the access experiment; the supplied 0.0.9 test still showed No Access.
-The new installer patches the exact pinned build before re-signing the copy.
-The tester reports No Access is absent from their current view. Full access to
-signed-in channels still needs a separate check.
+This build adds a native **Vencord** menu, a settings window and a private plugin
+host to a signed copy of Phoenix 2.0.102043 on Apple silicon. It connects the
+existing ClearURLs, SendTimestamps and Unindent logic ports to AppKit's
+NSTextInputClient interface. It has no Sunbird dependency.
 
-Version 0.0.9 fixes extraction of the original distribution ZIP, which includes
-discord-packaging.json beside the app. That single metadata file is ignored;
-the executable pin and original signature checks still apply. Use this installer
-with the same original Phoenix download; there is no need to download it again.
+The macOS harness checks the input adapter, Unicode, IME preservation, failed
+requests, stale focus, timestamp reapplication, the actual plugin worker round
+trip and ARM64 library compilation. See MACOS-CI.json for the exact checked
+source and Actions run. **Live Phoenix acceptance still needs the tester's
+confirmation.** This is not a claim of complete Vencord support or 55% coverage.
 
-This source installer builds a small native bootstrap library and adds it to a
-new copy of Phoenix. It has no Sunbird dependency and downloads no plugins,
-runtime, rules or installers. The bootstrap records startup metadata; it does
-not enable any of the nine plugin logic ports yet.
+## Install and test
 
-The supplied 0.0.9 report records successful bootstrap execution after a manual
-Finder launch. Automatic launch failed, and its window showed No Access. This
-0.0.10 Mac report records matching bootstrap execution and a window that stays
-open according to the tester. The compiler fix for O_NOFOLLOW in that report is
-now applied to the source. The published original ZIP remains unchanged. See
-MAC-TEST-RESULTS-0.0.10.md for the evidence and limits. Portable tests cover
-the C report writer, installer failures, signing orchestration, exact gate
-patches and Mach-O header changes. They do not establish signed-in client access
-or working Vencord plugins.
+Requires an Apple silicon Mac running macOS 13 or later, Xcode Command Line
+Tools, Python 3.9 or later and an Apple signing identity with its private key
+in the Mac's keychain. Node.js is bundled; the tester does not install it.
 
-## Run on the Mac
+1. Quit the older Vencord Phoenix copy. Extract this ZIP.
+2. Double-click **Install-Direct-Loader.command**. If macOS asks, allow Terminal
+   to run this downloaded script after reviewing it.
+3. Select your signing identity if asked. Approve the keychain signing prompt.
+4. Drag the **original** Phoenix 2.0.102043 Apple silicon ZIP or unmodified app
+   into Terminal and press Return. Reuse the original download from the earlier
+   test. A previously patched app is rejected.
+5. The installer creates and opens
+   `~/Applications/Vencord Phoenix Direct 0.0.11.app`. It verifies all signatures
+   and runs the bundled host's smoke test before publishing the new app. If
+   automatic launch fails, open that exact copy through Finder.
+6. In Phoenix, open **Vencord → Plugin Settings…**. Confirm the status says Ready
+   and enable **all three** plugin toggles. Wait for settings to save. Unindent
+   starts off by default. Close the settings window and focus a message draft.
+7. Paste this entire sample as one message draft:
 
-Requires an Apple silicon Mac, macOS 13 or later, Xcode Command Line Tools,
-Python 3.9 or later, and an Apple signing identity with its private key in the
-Mac's keychain. An ad hoc signature is insufficient for this integration path.
-The earlier standalone bridge harness remains available for ad hoc tests.
+       https://example.com/?utm_source=test&keep=1 Meet at `23:59`
+       ```js
+           one
+           two
+       ```
 
-1. Quit the old Vencord Phoenix Direct copy and extract Vencord-Phoenix-direct-loader-0.0.10.zip.
-2. Double-click Install-Direct-Loader.command. It prints the scope before building.
-3. If several signing identities exist, select one by number. Approve macOS's
-   keychain access prompt if it appears during signing.
-4. Drag the original Phoenix 2.0.102043 Apple silicon ZIP or unmodified app into
-   the terminal and press Return. The changed app from the 0.0.7 report is not
-   accepted; use the original archive supplied alongside this installer.
-5. The installer creates ~/Applications/Vencord Phoenix Direct 0.0.10.app, verifies its
-   signatures, and opens it with a separate development data profile.
-   If automatic launch fails, open this exact copy through Finder and press
-   Return in the installer to collect its startup report.
-6. Send back the Vencord-Phoenix-direct-loader-*.zip written to your Desktop.
-   If no Desktop directory exists, the report is written to your home directory.
-   Include whether the No Access screen is gone after sign-in.
+8. Choose **Vencord → Apply Draft Plugins**, or press **Option+Command+V**.
+   Expected: the URL loses `utm_source` but keeps `keep=1`; the time shortcut
+   becomes timestamp markup; the codeblock loses its four-space indentation.
+   This action changes the draft. Phoenix still handles sending. Inspect the
+   result before sending in a test channel.
+9. Press Return in the installer after testing. Send back the
+   **Vencord-Phoenix-direct-loader-*.zip** it writes to your Desktop, and say
+   whether the menu, each transformation and normal sending worked. If the menu
+   or draft action fails, send the ZIP anyway. A private status report is useful
+   even when the draft adapter is unavailable.
+
+To collect another report later, double-click **Collect-Native-Report.command**.
+It does not rebuild, relaunch or change the installed app. Reports get unique
+filenames. If you installed to a custom path, use:
+
+    python3 scripts/direct_loader.py --collect-only --output '/path/to/copied.app'
 
 If there is no Apple signing identity, create an Apple Development certificate
-in Xcode Settings > Accounts first. The installer stops before changing an app
-when an identity is missing. It does not substitute an ad hoc signature.
+in Xcode Settings → Accounts. The installer requires a real identity for the
+Phoenix copy; it does not replace this with ad hoc signing.
 
-For a terminal build without launching, from the extracted folder:
+For a terminal install:
 
-    python3 scripts/direct_loader.py --app "/path/to/original.zip"
+    python3 scripts/direct_loader.py --app '/path/to/original.zip' --launch --interactive
 
-Use --identity with the certificate name or identifier if several identities
-exist. Use --output with a new .app path for another build; existing outputs
-are never replaced. Add --launch to open the copy and collect a startup report.
+Use `--identity` if several certificates exist and `--output` for a different
+new .app path. Existing apps and the original archive are never replaced.
 
-## What this build changes
+## Supported behavior and limits
 
-The original executable must match SHA-256
-4b9163c7d778e63e56549e892d70b982886a978c10c50ce1d4854ee043297437.
-Only a private staging copy is edited. A load command for
-@executable_path/../Frameworks/libVencordPhoenix.dylib is placed in verified
-zero-filled header padding. Existing sections and library ordinals are retained.
-The two local rollout evaluators identified by the existing patcher are patched
-using data/direct-access-gate.json. Their original bytes, executable ranges and
-the expected result hash must match before any executable bytes change. The
-combined loader and gate result is hashed again, then the copy is re-signed
-before it is published. The manifest records the patcher's source hashes.
+The manual action supports a focused GPUIView whose accessibility element is a
+text area and whose documented NSTextInputClient signatures match. Drafts must
+be nonempty plain text, at most 16 KiB UTF-8. Mentions, email addresses containing
+`@`, rich delimiters other than valid Discord timestamp markup, attachments and
+active IME composition are left alone. Phoenix's representation of rich draft
+objects is not assumed. A failed native read-back requires checking the draft.
+The native insertion method controls the final caret position.
 
-The copy has bundle identifier org.vencord.phoenix.direct.dev and uses
-~/Library/Application Support/VencordPhoenix/direct-data through its signed
-launch environment. Open it through Finder or this installer to apply that
-environment. Sign in separately if needed. Original publisher identity,
-keychain groups and profile-specific entitlements are removed from the copy.
-Existing device permissions and required executable-memory entitlements are
-retained per code object. The copied libraries and app must all verify with
-the same Apple Team ID and hardened runtime. The installer adds no library
-validation or DYLD environment exception.
+**Apply before plain Return** is optional and off by default. After enabling
+it, manually apply once in the current composer to arm that exact focused
+element. Successful transformations return the original Return event to Phoenix.
+A failed transformation cancels that event and leaves a status in Plugin Settings.
+Shift+Return, modified Return, IME composition and other focused elements use
+ordinary Phoenix behavior. This is an input event adapter, not a native network
+send/edit/reply hook. Disable Vencord or restart the host from the settings window.
+Reopen the app to enable an integration disabled for the current process.
 
-## What the report establishes
+ClearURLs uses the small bundled tracking-parameter rules fallback, not the full
+ClearURLs Rules dataset. NoReplyMention, TextReplace, SilentTyping,
+SilentMessageToggle, AnonymiseFileNames and CharacterCounter have no live Phoenix
+integration in this candidate. Their portable logic and tests are included as
+source, and the native host explicitly disables them.
 
-Each compiled library has a random build identifier. The startup check only
-accepts a private report with that identifier from a macOS library build in a
-process whose executable name matches Phoenix. Portable C tests have a separate
-build mode and cannot satisfy this check. Reports contain metadata and counters,
-without message content, account identifiers, tokens or process memory.
+## Runtime, signing and reports
 
-bootstrapObserved means that the constructor ran in the matching process. It
-does not establish that the window finished opening, login works, or plugins
-work. nativeHooksVerified and phoenixAcceptanceVerified remain false, and
-verifiedPhoenixPlugins remains zero. clientRolloutGatePatched records that the
-declared binary changes were applied; clientRolloutGateVerifiedInPhoenix remains
-false until the result has been observed in a Mac test. A missing startup report is reported as a
-failure to observe the bootstrap; the signed app is retained for diagnosis.
+The installer checks the original executable SHA-256:
+`4b9163c7d778e63e56549e892d70b982886a978c10c50ce1d4854ee043297437`.
+It retains the existing pinned local rollout-gate changes and bootstrap loader.
+The supplied 0.0.10 tester report confirms bootstrap execution and a stable window
+with No Access absent from the tested view; signed-in channels still need checking.
 
-Still required: confirmed native send/edit ABI and ownership, draft-preserving
-cancellation, actual ClearURLs transformations, disable/unload behavior and the
-other checks in native/ACCEPTANCE.md in the full development workspace. No Rust
-function address or layout is guessed by this bootstrap.
+The copy uses bundle ID `org.vencord.phoenix.direct.dev` and the separate
+`~/Library/Application Support/VencordPhoenix/direct-data` profile. Open it through
+Finder or the installer to use its signed launch environment. The original app's
+publisher identity and profile-specific entitlements are removed from the copy.
+All code objects are signed with the selected Apple team and hardened runtime.
+The installer adds no library-validation or DYLD exception.
 
-To remove the prototype, delete its copied .app. Its separate data and startup
-reports are under ~/Library/Application Support/VencordPhoenix; retain them if
-you want to diagnose the build.
+The official pinned Node.js v24.24.0 ARM64 runtime is included with its full
+LICENSE and provenance in native-payload/manifest.json. The installer verifies
+every payload file. The runtime is re-signed with an explicitly empty entitlement
+dictionary and runs with `--jitless`; its private child environment excludes
+NODE_OPTIONS. Communication uses an inherited anonymous socketpair. There is no
+network listener or account-token handoff. Complete port and native source,
+vendored upstream files and license notices are in this ZIP.
+
+Reports collect a matching build ID and allowlisted status/counters only. They
+omit message text, tokens, account IDs, memory and private paths. `runtimeReady`
+and `draftChanges` describe observed host state; they do not prove correct
+server-visible messages. `nativeHooksVerified`, `phoenixAcceptanceVerified` and
+`verifiedPhoenixPlugins` remain false/zero until live acceptance is documented.
+
+Delete the copied .app to remove this candidate. Its settings and reports remain
+in `~/Library/Application Support/VencordPhoenix` for diagnosis.

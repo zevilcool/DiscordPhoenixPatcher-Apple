@@ -1,8 +1,11 @@
 # Native acceptance gate
 
-Current integration state: unverified. Version 0.0.8 adds a direct loader
-bootstrap and signed-copy installer. The Phoenix adapter and semantic hooks
-remain unimplemented.
+Current live Phoenix integration state: unverified. Version 0.0.11 implements
+an AppKit draft adapter, native settings menu and private jitless plugin host
+for ClearURLs, SendTimestamps and Unindent. Its standalone macOS harness verifies
+the documented input boundary and real plugin-worker round trip. The actual
+Phoenix input methods and accessibility tree must still pass the manual checks
+in ../DIRECT-LOADER.md. Native send/edit/reply semantic hooks remain unimplemented.
 
 The supplied 0.0.9 report records a successful bootstrap after manual Finder
 launch, while the UI remained blocked by the local rollout gate. Version 0.0.10

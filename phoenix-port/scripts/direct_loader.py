@@ -245,7 +245,10 @@ def validate_tree(root):
 
 
 def execute(program, arguments):
-    result = subprocess.run([str(program), *map(str, arguments)], capture_output=True, timeout=180)
+    environment = None
+    if Path(program).name == "VencordPhoenixHost":
+        environment = {"HOME": str(Path.home()), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
+    result = subprocess.run([str(program), *map(str, arguments)], capture_output=True, timeout=180, env=environment)
     if result.returncode:
         raise ValueError(Path(program).name + " failed: " + result.stderr.decode(errors="replace")[-1200:].strip())
     return result.stdout, result.stderr
@@ -597,7 +600,8 @@ def main():
             print("Open this copy through Finder: " + arguments.output)
             input("Wait for its window to open, then press Return here to collect the startup report: ")
         def test_plugins():
-            print("In Phoenix, open Vencord > Plugin Settings. Then focus a message draft and paste:")
+            print("In Phoenix, open Vencord > Plugin Settings and enable all three plugins. Wait for settings to save.")
+            print("Close settings, focus a message draft and paste:")
             print("https://example.com/?utm_source=test&keep=1 Meet at `23:59`\n```js\n    one\n    two\n```")
             print("Choose Vencord > Apply Draft Plugins (Option+Command+V). Check the URL, timestamp and code indentation.")
             input("After testing, press Return here to collect the report ZIP: ")

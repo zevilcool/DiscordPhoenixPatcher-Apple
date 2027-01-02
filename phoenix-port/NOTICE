@@ -10,7 +10,7 @@ SilentTyping, SilentMessageToggle, AnonymiseFileNames and CharacterCounter plugi
 author declarations are preserved under vendor/vencord. Their exact upstream
 commit and SHA-256 hashes are recorded in provenance.json.
 
-Phoenix adaptations made December 31, 2026 and January 1, 2027: replace Webpack/UI integration with
+Phoenix adaptations made December 31, 2026 through January 2, 2027: replace Webpack/UI integration with
 explicit events and snapshots, retain plugin transformation logic, preserve
 manual reply overrides, and add an allowlisted host, lifecycle supervision,
 settings import/export, local socket protocol, companion UI and native transport harness.
@@ -32,9 +32,14 @@ launch. The supplied 0.0.10 Mac report records matching bootstrap startup after
 a Darwin feature-macro compiler fix, now applied to the source. The tester
 reports a stable window with No Access absent from the current view; signed-in
 channel access remains unverified.
-Native Phoenix semantic hooks remain unimplemented and unverified. No Discord
-binary, Node.js binary or third-party native instrumentation engine is included
-in this development workspace or its source archives.
+Version 0.0.11 adds an original AppKit NSTextInputClient draft adapter, a native
+settings menu and a private jitless plugin host. ClearURLs, SendTimestamps and
+Unindent are connected as draft integration candidates. Live Phoenix acceptance
+remains unverified. Native send/edit/reply semantic hooks are not implemented.
+The distributed native installer includes the official Node.js v24.24.0 ARM64
+macOS runtime, its complete upstream LICENSE, checksum and download provenance
+under native-payload/. The source branch excludes this generated payload. No
+Discord binary or third-party native instrumentation engine is bundled.
 
 The tester archive includes the pinned TypeScript compiler, @types/node and
 undici-types development tools under node_modules. Their original licenses and

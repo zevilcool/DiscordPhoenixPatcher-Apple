@@ -72,24 +72,31 @@ class FakeMac:
     def __init__(self, *, fail=None, other_team=False):
         self.calls = []
         self.signed = set()
+        self.entitlements = {}
         self.fail = fail
         self.other_team = other_team
 
     def __call__(self, program, arguments):
+        program = str(program)
         args = [str(arg) for arg in arguments]
         self.calls.append((program, args))
         if self.fail and self.fail(program, args):
             raise ValueError("simulated tool failure")
         if program == "/usr/bin/xcrun":
-            if args[0] == "clang":
+            if args[0] in ("clang", "clang++"):
                 Path(args[args.index("-o") + 1]).write_bytes(b"test-library")
             return b"", b""
+        if Path(program).name == "VencordPhoenixHost":
+            return b"appkit-host-smoke-ok\n", b""
         if program != "/usr/bin/codesign":
             raise AssertionError(program)
         path = Path(args[-1])
         if "--sign" in args:
             self.signed.add(path)
+            self.entitlements[path] = plistlib.loads(Path(args[args.index("--entitlements") + 1]).read_bytes())
         if "--display" in args and "--entitlements" in args:
+            if path in self.entitlements:
+                return plistlib.dumps(self.entitlements[path]), b""
             return plistlib.dumps({"com.apple.security.device.camera": True,
                 "com.apple.application-identifier": "OLDTEAM123.original",
                 "keychain-access-groups": ["OLDTEAM123.keys"]}), b""
